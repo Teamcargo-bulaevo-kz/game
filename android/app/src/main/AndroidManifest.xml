@@ -17,5 +17,19 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <!-- Frend Connect: голосовые команды этого приложения для ассистента Frend -->
+        <activity
+            android:name=".FrendConnectActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:theme="@android:style/Theme.NoDisplay">
+            <intent-filter>
+                <action android:name="com.frend.action.COMMAND" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+            <meta-data android:name="com.frend.capabilities" android:value='[{"command":"open","title":"Открыть игру «Степной снайпер»","ui":true,"phrases":["открой степного снайпера","запусти степной снайпер","поиграем в снайпера","включи игру снайпер","открой игру снайпер"]}]' />
+            <meta-data android:name="com.frend.about" android:value="Степной снайпер — симулятор стрельбы в степи: стрельбище до 1500 м и режим Оборона." />
+        </activity>
     </application>
 </manifest>

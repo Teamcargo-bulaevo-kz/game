@@ -278,3 +278,12 @@ APK собирается автоматически (GitHub Actions, `.github/wo
 - `android/` — Android-обёртка (WebView), `.github/workflows/apk.yml` — сборка APK
 - `js/three.min.js` — Three.js r128 (MIT, `js/three.LICENSE`)
 - `manifest.webmanifest`, `sw.js`, `icon*` — установка на телефон и офлайн-режим
+
+## Frend Connect — голосовые команды через ассистента Frend
+
+Приложение подключено к ассистенту [Frend](https://github.com/Teamcargo-bulaevo-kz/Frend): он сам находит его на телефоне, знает его команды и выполняет их голосом.
+Вход — невидимый экран `FrendConnectActivity` (действие `com.frend.action.COMMAND`, extra `command`), список команд — в `AndroidManifest.xml` (`com.frend.capabilities`).
+
+| Команда | Что делает | Как попросить |
+|---|---|---|
+| `open` | Открыть игру «Степной снайпер» | открой степного снайпера |
