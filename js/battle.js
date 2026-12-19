@@ -187,7 +187,7 @@ const ROCKSP = { h: [], r: [] };   // места за валунами
 if (BATTLE_MAP) (function buildCovers() {
   let seed = 11;
   const R = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
-  const rockM = new THREE.MeshLambertMaterial({ color: 0x86827a, flatShading: true });
+  const rockM = new THREE.MeshLambertMaterial({ color: 0x86827a });
   const wreckGeo = merge([
     BX(2.5, 1.0, 6.2, 0, 0.75, 0, 0x4d3f31), BX(2.3, 0.5, 4.2, 0, 1.45, 0.4, 0x3e332a), BX(1.3, 0.5, 1.6, 0, 1.95, -0.2, 0x36302a),
     CY(0.07, 0.07, 1.8, 0, 2.0, -1.6, 0x2a2622, Math.PI / 2 + 0.25), BX(2.6, 0.12, 6.3, 0, 0.27, 0, 0x2b2621),
@@ -222,7 +222,7 @@ if (BATTLE_MAP) (function buildCovers() {
     covers.push(cv);
   }
   // каменные россыпи и валуны — укрытие, пуля не пробивает
-  { const geo = new THREE.IcosahedronGeometry(1, 0), N = 260; const mat = new THREE.MeshLambertMaterial({ color: 0xffffff, flatShading: true });
+  { const geo = new THREE.IcosahedronGeometry(1, 0), N = 260; const mat = new THREE.MeshLambertMaterial({ color: 0xffffff });
     const im = new THREE.InstancedMesh(geo, mat, N); let k = 0; const col = new THREE.Color(), dm = new THREE.Object3D();
     const put = (x, z, s) => { if (k >= N) return; const gy = terrainH(x, z); if (gy < -0.6) return; const sx = s * (0.8 + R() * 0.6), sy = s * (0.55 + R() * 0.4), sz = s * (0.8 + R() * 0.6);
       dm.position.set(x, gy + sy * 0.35, z); dm.rotation.set(R() * 0.5, R() * TAU, R() * 0.5); dm.scale.set(sx, sy, sz); dm.updateMatrix(); im.setMatrixAt(k, dm.matrix);
@@ -520,7 +520,7 @@ HOOK.climbY = (x, z) => (B.active ? climbY(x, z) : 0);
 const PT = {};
 const MAXH = 210, MAXR = 110;
 const unitMat = new THREE.MeshLambertMaterial({ vertexColors: true });
-const glowMat = new THREE.MeshBasicMaterial({ vertexColors: true });
+const glowMat = new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false });
 function defPart(key, geo, mult, glow) {
   const max = (key[0] === 'h' ? MAXH : MAXR) * (mult || 1);
   const m = new THREE.InstancedMesh(geo, glow ? glowMat : unitMat, max);
@@ -1422,7 +1422,7 @@ const rkM = new THREE.MeshLambertMaterial({ color: 0x4f5a3a }), rkM2 = new THREE
 function rocketMesh() {
   const g = new THREE.Group();
   g.add(new THREE.Mesh(rkBody, rkM2)); g.add(new THREE.Mesh(rkHead, rkM));
-  const fl = new THREE.Sprite(new THREE.SpriteMaterial({ map: SS.glowTex, color: 0xffa040, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false }));
+  const fl = new THREE.Sprite(new THREE.SpriteMaterial({ map: SS.glowTex, color: 0xffa040, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, toneMapped: false }));
   fl.scale.set(0.6, 0.6, 1); fl.position.z = 0.35; g.add(fl); g.userData.fl = fl;
   return g;
 }
@@ -1585,7 +1585,7 @@ function updateMortars(dt) {
 
 /* ================= ночь: осветительные ракеты, лазеры ================= */
 const flareLight = new THREE.PointLight(0xffe8c0, 0, 900, 1.3); scene.add(flareLight);
-const flareSpr = new THREE.Sprite(new THREE.SpriteMaterial({ map: SS.glowTex, color: 0xfff0d0, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false })); flareSpr.visible = false; scene.add(flareSpr);
+const flareSpr = new THREE.Sprite(new THREE.SpriteMaterial({ map: SS.glowTex, color: 0xfff0d0, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, toneMapped: false })); flareSpr.visible = false; scene.add(flareSpr);
 const FL = { on: false, pos: new V3(), t: 0 };
 const isNight = () => !!(SS.WEATHER[S.weather] && SS.WEATHER[S.weather].night);
 const isDark = () => !!(SS.WEATHER[S.weather] && SS.WEATHER[S.weather].dark);
@@ -1607,12 +1607,12 @@ function lightAt(p) {
   if (FL.on && Math.hypot(p.x - FL.pos.x, p.z - FL.pos.z) < 420) return 0.95;
   return isDark() ? 0.07 : 0.18;
 }
-const laserMat = new THREE.LineBasicMaterial({ color: 0xff2414, transparent: true, opacity: 0.8, blending: THREE.AdditiveBlending, depthWrite: false });
+const laserMat = new THREE.LineBasicMaterial({ color: 0xff2414, transparent: true, opacity: 0.8, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false });
 function laserFor(u) {
   if (u.laser) return u.laser;
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(6), 3));
   const l = new THREE.Line(g, laserMat); l.frustumCulled = false; scene.add(l);
-  const dot = new THREE.Sprite(new THREE.SpriteMaterial({ map: SS.glowTex, color: 0xff3020, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false })); dot.scale.set(0.5, 0.5, 1); scene.add(dot);
+  const dot = new THREE.Sprite(new THREE.SpriteMaterial({ map: SS.glowTex, color: 0xff3020, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, toneMapped: false })); dot.scale.set(0.5, 0.5, 1); scene.add(dot);
   u.laser = { l, dot };
   return u.laser;
 }
@@ -2809,8 +2809,8 @@ function villageAssault(g, al, team, manT, spotsIn) {
 // ===== приказы: кто → куда (позиции на карте или лазерная указка) =====
 const LZR = (function () {
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(6), 3));
-  const l = new THREE.Line(g, new THREE.LineBasicMaterial({ color: 0x55ff6a, transparent: true, opacity: 0.9 })); l.frustumCulled = false; l.visible = false; scene.add(l);
-  const dot = new THREE.Mesh(new THREE.SphereGeometry(1, 8, 6), new THREE.MeshBasicMaterial({ color: 0x6aff80 })); dot.visible = false; scene.add(dot); l.userData.dot = dot; return l;
+  const l = new THREE.Line(g, new THREE.LineBasicMaterial({ color: 0x55ff6a, transparent: true, opacity: 0.9, toneMapped: false })); l.frustumCulled = false; l.visible = false; scene.add(l);
+  const dot = new THREE.Mesh(new THREE.SphereGeometry(1, 8, 6), new THREE.MeshBasicMaterial({ color: 0x6aff80, toneMapped: false })); dot.visible = false; scene.add(dot); l.userData.dot = dot; return l;
 })();
 function laserPoint() {
   const dir = new V3(0, 0, -1).applyQuaternion(camera.quaternion), p = camera.position.clone();
@@ -4049,6 +4049,7 @@ function startBattle() {
   if (!BATTLE_MAP) { S.gmode = 'battle'; S.autostart = true; try { localStorage.setItem('stepSniper', JSON.stringify(S)); } catch (e) { /* ignore */ } location.reload(); return; }
   clearBattle();
   B.side = S.side === 'r' && !(S.mplay && S.match) ? 'r' : 'h';
+  if (SS.setArmsSide) SS.setArmsSide(B.side);
   B.pvp = S.foe === 'man' || !SS.ROBOTS_ON;
   B.scen = S.mplay && S.match ? 'match' : S.scen === 'att' ? 'att' : S.scen === 'wall' ? 'wall' : S.scen === 'points' ? 'points' : 'def';
   B.wm = B.scen === 'points' ? WMAPS.points : (WMAPS[S.map] || WMAPS.field);
