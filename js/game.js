@@ -413,6 +413,75 @@ const sky = new THREE.Mesh(new THREE.SphereGeometry(9000, 32, 16), new THREE.Sha
 }));
 sky.renderOrder = -10; sky.frustumCulled = false; scene.add(sky);
 
+/* процедурные детали материалов: камуфляж, кожа, металл, дерево, штукатурка, доски, шифер.
+   Номер материала (атрибут aMat) задаётся при склейке геометрии; узор считается в шейдере
+   по координатам модели — без загрузки картинок. */
+const MAT_GLSL = [
+  'float mh31(vec3 p){ p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }',
+  'float mvn(vec3 x){ vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);',
+  ' return mix(mix(mix(mh31(i), mh31(i + vec3(1,0,0)), f.x), mix(mh31(i + vec3(0,1,0)), mh31(i + vec3(1,1,0)), f.x), f.y),',
+  '  mix(mix(mh31(i + vec3(0,0,1)), mh31(i + vec3(1,0,1)), f.x), mix(mh31(i + vec3(0,1,1)), mh31(i + vec3(1,1,1)), f.x), f.y), f.z); }',
+  // доски/листы: координата поперёк волокон в плоскости грани
+  'vec2 mplane(vec3 p, vec3 n){ vec3 a = abs(n); if (a.y > 0.7) return vec2(p.x, p.z); vec3 u = normalize(vec3(-n.z, 0.0, n.x)); return vec2(dot(p, u), p.y); }',
+  'vec3 matDetail(vec3 c, vec3 p, vec3 n, float m, float d){',
+  ' float fine = 1.0 - smoothstep(18.0, 70.0, d);',
+  ' int id = int(m + 0.5);',
+  ' if (id == 1) {',                                   // ткань формы: камуфляж «лес» + фактура
+  '  float t = mvn(p * 7.0) * 0.65 + mvn(p * 17.0 + 3.1) * 0.35;',
+  '  c *= mix(vec3(1.0), vec3(0.58, 0.55, 0.45), smoothstep(0.58, 0.63, t));',
+  '  c *= mix(vec3(1.0), vec3(1.22, 1.2, 1.02), smoothstep(0.36, 0.31, t));',
+  '  c *= 1.0 + (mvn(p * 140.0) - 0.5) * 0.16 * fine;',
+  ' } else if (id == 2) {',                            // кожа
+  '  c *= 0.94 + 0.1 * mvn(p * 45.0); c.r *= 1.0 + 0.06 * mvn(p * 13.0 + 7.0);',
+  ' } else if (id == 3) {',                            // воронёный металл: шлифовка, потёртости
+  '  c *= 0.86 + 0.26 * mvn(p * vec3(260.0, 260.0, 18.0)) * fine + 0.1 * (1.0 - fine);',
+  '  c += vec3(0.05, 0.05, 0.048) * smoothstep(0.8, 0.95, mvn(p * 55.0)) * fine;',
+  ' } else if (id == 4) {',                            // дерево оружия: волокна вдоль ствола
+  '  float g = fract(length(p.xy) * 90.0 + mvn(p * vec3(14.0, 14.0, 2.5)) * 2.5);',
+  '  c *= 0.82 + 0.3 * smoothstep(0.0, 0.6, g) * (0.6 + 0.4 * fine);',
+  ' } else if (id == 5) {',                            // кордура, подсумки
+  '  c *= 0.9 + 0.16 * mvn(p * 32.0); c *= 1.0 + (mvn(p * 190.0) - 0.5) * 0.18 * fine;',
+  ' } else if (id == 6) {',                            // штукатурка: пятна, потёки, местами голый кирпич
+  '  c *= 0.86 + 0.16 * mvn(p * 1.3) + 0.06 * mvn(p * 14.0) * fine;',
+  '  c *= 1.0 - 0.14 * smoothstep(0.55, 0.9, mvn(vec3(p.x * 2.2, p.y * 0.35, p.z * 2.2)));',
+  '  float hole = smoothstep(0.7, 0.74, mvn(p * 0.8 + 11.0));',
+  '  if (hole > 0.0) { vec2 q = mplane(p, n); float row = floor(q.y / 0.075); float bx = fract((q.x + mod(row, 2.0) * 0.125) / 0.25), by = fract(q.y / 0.075);',
+  '   float mort = step(0.06, bx) * step(0.12, by); vec3 br = mix(vec3(0.62, 0.6, 0.55), vec3(0.55, 0.27, 0.19) * (0.8 + 0.4 * mh31(vec3(floor((q.x + mod(row, 2.0) * 0.125) / 0.25), row, 1.0))), mort);',
+  '   c = mix(c, br, hole); }',
+  ' } else if (id == 7 || id == 8) {',                 // доски (7 — вертикальные, 8 — горизонтальные)
+  '  vec2 q = mplane(p, n); float s = id == 7 ? q.x : q.y, along = id == 7 ? q.y : q.x;',
+  '  float b = floor(s / 0.16), f = fract(s / 0.16);',
+  '  c *= 0.8 + 0.3 * mh31(vec3(b, 3.0, 7.0));',
+  '  c *= 0.85 + 0.2 * mvn(vec3(s * 60.0, along * 3.0, b));',
+  '  c *= 1.0 - 0.45 * (1.0 - smoothstep(0.0, 0.06, f)) * fine;',
+  ' } else if (id == 9) {',                            // шифер/профлист: волна, ржавчина и лишайник
+  '  vec2 q = mplane(p, n); c *= 0.86 + 0.14 * sin(q.x * 52.0) * fine;',
+  '  float r = smoothstep(0.55, 0.85, mvn(p * 1.6)); c = mix(c, c * vec3(1.15, 0.85, 0.65), r * 0.6);',
+  '  c *= 0.9 + 0.12 * mvn(p * 9.0);',
+  ' } else if (id == 10) {',                           // камень, бетон, фундамент
+  '  c *= 0.78 + 0.3 * mvn(p * 4.0) * (0.7 + 0.3 * mvn(p * 31.0));',
+  ' } else if (id == 11) {',                           // крашеный металл/пластик: крапинки и сколы
+  '  c *= 0.9 + 0.14 * mvn(p * 26.0); c = mix(c, c * 0.55, smoothstep(0.82, 0.9, mvn(p * 70.0)) * fine);',
+  ' } else {',                                         // остальное: крупные пятна, чтобы не было «пластика»
+  '  c *= 0.93 + 0.13 * mvn(p * 1.9);',
+  ' }',
+  ' return c; }',
+].join('\n');
+function matPatch(mat) {
+  if (mat.userData.matPatched) return mat; mat.userData.matPatched = true;
+  const prev = mat.onBeforeCompile;
+  mat.onBeforeCompile = (sh, r) => {
+    if (prev) prev(sh, r);
+    sh.vertexShader = 'attribute float aMat;\nvarying vec3 vOP; varying vec3 vON; varying float vMat; varying float vMD;\n' +
+      sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vOP = position; vON = normal; vMat = aMat;')
+        .replace('#include <project_vertex>', '#include <project_vertex>\n vMD = -mvPosition.z;');
+    sh.fragmentShader = 'varying vec3 vOP; varying vec3 vON; varying float vMat; varying float vMD;\n' + MAT_GLSL + '\n' +
+      sh.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n diffuseColor.rgb = matDetail(diffuseColor.rgb, vOP, vON, vMat, vMD);');
+  };
+  mat.customProgramCacheKey = () => 'matPatch';
+  mat.needsUpdate = true;
+  return mat;
+}
 /* текстуры, нарисованные в canvas */
 function canvasTex(w, h, draw) { const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h); const t = new THREE.CanvasTexture(c); return t; }
 const glowTex = canvasTex(64, 64, (c, w) => { const g = c.createRadialGradient(32, 32, 0, 32, 32, 32); g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(0.25, 'rgba(255,255,255,.8)'); g.addColorStop(1, 'rgba(255,255,255,0)'); c.fillStyle = g; c.fillRect(0, 0, w, w); });
@@ -950,11 +1019,37 @@ const rifleHolder = new THREE.Group();
 camera.add(rifleHolder);
 rifleHolder.position.set(0.16, -0.17, -0.32);
 const flash = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: 0xffc070, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, opacity: 0, toneMapped: false }));
+/* материалы оружия в руках: металл с бликом, дерево, пластик; узор — matPatch */
+const VM_ID = new Map();
+[[4, [0x3a2a22, 0x2a1e18, 0x7a4a26, 0xb39a6c, 0x3a2a20, 0x6b4a30]],
+ [11, [0x24221f, 0x26272a, 0x2b2c2a, 0x3d4a2c, 0x4b5636, 0x55633b, 0x4b5a35, 0x5f6b46, 0x3a3e32, 0x2b2d2a, 0x5b3326, 0x34352f, 0x2a2a28, 0x3a3c3a, 0x2f312f]]].forEach(([id, l]) => l.forEach((c) => VM_ID.set(c, id)));
+const vmId = (c) => (VM_ID.has(c) ? VM_ID.get(c) : 3);
+const VMATS = {};
+function vmMat(c) {
+  if (VMATS[c]) return VMATS[c];
+  const id = vmId(c), m = new THREE.MeshPhongMaterial({ color: c, specular: id === 3 ? 0x6a6a66 : id === 4 ? 0x2c2218 : 0x2a2a2a, shininess: id === 3 ? 46 : id === 4 ? 24 : 18 });
+  return (VMATS[c] = matPatch(m));
+}
+function vmTag(geo, c) { const n = geo.attributes.position.count; geo.setAttribute('aMat', new THREE.BufferAttribute(new Float32Array(n).fill(vmId(c)), 1)); return geo; }
+// набор построек детали: коробка, цилиндр вдоль z, выдавленный профиль (z, y) с фаской, полуцилиндр-крышка
+function vmKit(g) {
+  const add = (geo, c) => { const m = new THREE.Mesh(vmTag(geo, c), vmMat(c)); g.add(m); return m; };
+  return {
+    box: (w, h, d, c, x, y, z) => { const m = add(new THREE.BoxGeometry(w, h, d), c); m.position.set(x, y, z); return m; },
+    cyl: (r1, r2, l, c, x, y, z, seg) => { const m = add(new THREE.CylinderGeometry(r1, r2, l, seg || 14), c); m.rotation.x = Math.PI / 2; m.position.set(x, y, z); return m; },
+    half: (r, l, c, x, y, z) => { const m = add(new THREE.CylinderGeometry(r, r, l, 14, 1, false, Math.PI / 2, Math.PI), c); m.rotation.x = Math.PI / 2; m.position.set(x, y, z); return m; },
+    ext: (pts, w, c, x) => {
+      const sh = new THREE.Shape(); pts.forEach(([z, y], i) => (i ? sh.lineTo(z, y) : sh.moveTo(z, y)));
+      const b = Math.min(0.0035, w * 0.16), geo = new THREE.ExtrudeGeometry(sh, { depth: w - 2 * b, bevelEnabled: true, bevelThickness: b, bevelSize: b * 0.7, bevelSegments: 1, curveSegments: 4 });
+      geo.rotateY(-Math.PI / 2); geo.translate((x || 0) + (w - 2 * b) / 2, 0, 0); return add(geo, c);
+    },
+    // группа-шарнир (магазин и т. п.): дети пересчитываются в её систему координат
+    grp: (x, y, z, list) => { const q = new THREE.Group(); q.position.set(x, y, z); g.add(q); list.forEach((m) => { m.position.sub(q.position); q.add(m); }); return q; },
+  };
+}
 function buildRifle(look) {
   const g = new THREE.Group();
-  const M = (c) => new THREE.MeshLambertMaterial({ color: c });
-  const box = (w, h, d, c, x, y, z) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), M(c)); m.position.set(x, y, z); g.add(m); return m; };
-  const cyl = (r1, r2, l, c, x, y, z) => { const m = new THREE.Mesh(new THREE.CylinderGeometry(r1, r2, l, 12), M(c)); m.rotation.x = Math.PI / 2; m.position.set(x, y, z); g.add(m); return m; };
+  const { box, cyl, grp } = vmKit(g);
   const C = {
     svd:   { stock: 0x7a4a26, body: 0x26282a, hand: 0x7a4a26, len: 1.0, scopeX: -0.035, mag: 0x1e1f20 },
     sv98:  { stock: 0x2b2d2a, body: 0x1d1f1e, hand: 0x2b2d2a, len: 0.95, scopeX: 0, mag: 0x1c1c1c, bip: 1 },
@@ -973,6 +1068,11 @@ function buildRifle(look) {
   box(0.035, 0.11, 0.05, C.stock, 0, -0.12, 0.06);                         // рукоять
   const mg = box(0.04 * big, look === 'svd' || look === 'sv98' ? 0.16 : 0.1, 0.09, C.mag, 0, -0.13, -0.07);
   if (look === 'svd') mg.rotation.x = -0.25;
+  g.userData.mag = grp(0, -0.08, -0.07, [mg]);
+  if (look === 'sv98' || look === 't5000' || look === 'm24' || look === 'awm') {   // рукоять затвора — для анимации перезарядки
+    const bh = box(0.07, 0.012, 0.012, 0x161616, 0.05, -0.03, 0.06), kn = box(0.026, 0.026, 0.026, 0x161616, 0.088, -0.034, 0.06);
+    g.userData.bolt = grp(0.05, -0.03, 0.06, [bh, kn]);
+  }
   cyl(0.011 * big, 0.013 * big, C.len, 0x161616, 0, -0.03, -0.25 - C.len / 2); // ствол
   if (C.brake) box(0.05 * C.brake, 0.035 * C.brake, 0.09, 0x1a1a1a, 0, -0.03, -0.25 - C.len);
   if (look === 'svd') cyl(0.016, 0.016, 0.08, 0x111, 0, -0.03, -0.25 - C.len);
@@ -988,63 +1088,94 @@ function buildRifle(look) {
 }
 function buildIron(look) {
   const g = new THREE.Group();
-  const mats = {};
-  const M = (c) => mats[c] || (mats[c] = new THREE.MeshLambertMaterial({ color: c }));
-  const box = (w, h, d, c, x, y, z) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), M(c)); m.position.set(x, y, z); g.add(m); return m; };
-  const cyl = (r1, r2, l, c, x, y, z) => { const m = new THREE.Mesh(new THREE.CylinderGeometry(r1, r2, l, 12), M(c)); m.rotation.x = Math.PI / 2; m.position.set(x, y, z); g.add(m); return m; };
-  const BLK = 0x1a1b1b, DARK = 0x262422;
-  if (look === 'ak' || look === 'pkm' || look === 'rpk') {
-    const pk = look === 'pkm', L = pk ? 1.0 : look === 'rpk' ? 0.95 : 0.85;
-    if (look === 'rpk') { const dr = cyl(0.07, 0.07, 0.07, 0x1d1d1b, 0, -0.17, -0.3); dr.rotation.set(0, 0, Math.PI / 2); }
-    box(0.05, 0.065, 0.36, BLK, 0, -0.075, -0.3);                        // ствольная коробка
-    box(0.046, 0.012, 0.34, 0x222322, 0, -0.04, -0.3);                   // крышка
-    box(0.056, 0.055, 0.2, pk ? BLK : 0x3a2a22, 0, -0.06, -0.55);        // цевьё
-    box(0.03, 0.024, 0.22, BLK, 0, -0.024, -0.56);                       // газовая трубка
-    cyl(0.009, 0.009, L - 0.42, BLK, 0, -0.045, -0.42 - (L - 0.42) / 2);  // ствол
-    box(0.034, 0.12, 0.05, DARK, 0, -0.14, -0.14).rotation.x = 0.25;     // рукоять
-    box(0.03, 0.032, 0.05, DARK, 0, -0.038, -0.64);                       // газовый блок
-    cyl(0.0125, 0.0125, 0.045, BLK, 0, -0.045, -L + 0.01);               // дульный тормоз
-    box(0.006, 0.006, 0.36, 0x8c8a82, 0, -0.082, -0.58);                  // шомпол
-    box(0.012, 0.022, 0.04, 0x2a2a28, 0.034, -0.062, -0.28);              // затворная рукоять
-    box(0.052, 0.004, 0.3, 0x2b2b29, 0, -0.1, -0.30);                     // нижняя кромка коробки
-    for (let i = 0; i < 4; i++) box(0.058, 0.006, 0.02, 0x2a1e18, 0, -0.045, -0.5 - i * 0.04); // вентиляционные прорези цевья
-    box(0.05, 0.095, 0.012, 0x1c1c1b, 0, -0.1, 0.115);                    // затылок приклада
-    box(0.03, 0.014, 0.034, BLK, 0, -0.0065, -0.285);                     // подушка целика
-    box(0.05, 0.09, 0.22, pk ? 0x2a2a28 : 0x3a2a22, 0, -0.1, 0.0);       // приклад
-    // целик: планка с прорезью
-    box(0.026, 0.014, 0.03, BLK, 0, -0.016, -0.24);
-    box(0.0075, 0.009, 0.006, BLK, -0.0052, -0.0045, -0.24); box(0.0075, 0.009, 0.006, BLK, 0.0052, -0.0045, -0.24);
-    box(0.008, 0.012, 0.016, BLK, -0.014, -0.012, -0.245); box(0.008, 0.012, 0.016, BLK, 0.014, -0.012, -0.245); // плечи целика
-    box(0.02, 0.004, 0.06, 0x2b2b2a, 0, -0.019, -0.265).rotation.x = -0.05;   // планка целика
-    // мушка с намушником
-    const fz = -L + 0.03;
-    box(0.026, 0.03, 0.03, BLK, 0, -0.03, fz);
-    box(0.0028, 0.018, 0.003, 0x111111, 0, -0.009, fz);
-    box(0.004, 0.026, 0.008, BLK, -0.011, -0.012, fz); box(0.004, 0.026, 0.008, BLK, 0.011, -0.012, fz);
-    if (pk) { box(0.09, 0.11, 0.12, 0x3d4a2c, 0.02, -0.14, -0.26); [-1, 1].forEach((sd) => { const l = box(0.01, 0.2, 0.01, BLK, sd * 0.02, -0.07, -0.78); l.rotation.x = -1.3; }); }
-    else { const mg = box(0.034, 0.17, 0.07, 0x5a3424, 0, -0.15, -0.3); mg.rotation.x = 0.35; }
-    g.userData.muzzle = new V3(0, -0.045, -L - 0.02);
+  const { box, cyl, half, ext, grp } = vmKit(g);
+  const BLK = 0x1d1f20, DARK = 0x262422;
+  if (look === 'ak' || look === 'rpk') {
+    // АК-74М / РПК-16: штампованная коробка, складной пластиковый приклад, «сливовый» магазин или барабан
+    const rp = look === 'rpk', L = rp ? 0.99 : 0.87, MET = 0x2a2c2d, MD = 0x1d1f20, POLY = 0x24221f, MAG = rp ? 0x26272a : 0x5b3326, BY = -0.058;
+    ext([[-0.112, -0.05], [-0.47, -0.05], [-0.47, -0.072], [-0.445, -0.104], [-0.15, -0.104], [-0.112, -0.092]], 0.048, MET);   // ствольная коробка
+    half(0.0236, 0.335, MET, 0, -0.05, -0.29);                                                     // крышка
+    for (let i = 0; i < 5; i++) box(0.0485, 0.003, 0.004, 0x18191a, 0, -0.05, -0.15 - i * 0.065);   // рёбра крышки
+    box(0.05, 0.05, 0.03, MET, 0, -0.072, -0.105);                                                 // шарнир приклада
+    ext([[-0.1, -0.056], [0.125, -0.07], [0.133, -0.078], [0.135, -0.18], [0.122, -0.186], [0.04, -0.152], [-0.03, -0.122], [-0.1, -0.1]], 0.042, POLY);   // приклад
+    box(0.046, 0.112, 0.014, 0x151515, 0, -0.128, 0.137);                                         // затыльник
+    ext([[-0.168, -0.1], [-0.13, -0.1], [-0.094, -0.208], [-0.106, -0.216], [-0.142, -0.214]], 0.034, POLY);   // пистолетная рукоять
+    box(0.012, 0.006, 0.072, MET, 0, -0.137, -0.205); box(0.012, 0.034, 0.006, MET, 0, -0.12, -0.239);         // спусковая скоба
+    box(0.006, 0.024, 0.01, MD, 0, -0.116, -0.192).rotation.x = 0.3;                              // крючок
+    box(0.0025, 0.014, 0.13, MET, 0.0255, -0.06, -0.2).rotation.x = 0.06;                          // переводчик
+    box(0.0025, 0.019, 0.075, 0x070707, 0.0245, -0.066, -0.33);                                     // окно выброса
+    const ch = box(0.03, 0.011, 0.014, MET, 0.034, -0.066, -0.372), kn = cyl(0.008, 0.008, 0.014, MET, 0.05, -0.066, -0.372);   // рукоятка затворной рамы
+    g.userData.bolt = grp(0.034, -0.066, -0.372, [ch, kn]);
+    box(0.03, 0.016, 0.05, MET, 0, -0.03, -0.44); const lf = box(0.026, 0.004, 0.08, MET, 0, -0.02, -0.405); lf.rotation.x = -0.04;   // колодка и планка целика
+    box(0.007, 0.009, 0.006, MD, -0.0055, -0.015, -0.37); box(0.007, 0.009, 0.006, MD, 0.0055, -0.015, -0.37);   // прорезь
+    if (rp) {
+      const d = cyl(0.078, 0.078, 0.066, MAG, 0, -0.205, -0.3, 26); d.rotation.set(0, 0, Math.PI / 2);
+      const nk = box(0.03, 0.075, 0.062, MAG, 0, -0.13, -0.3), cap = cyl(0.03, 0.03, 0.072, 0x1a1a1a, 0, -0.205, -0.3, 12); cap.rotation.set(0, 0, Math.PI / 2);
+      g.userData.mag = grp(0, -0.104, -0.3, [d, nk, cap]);
+    } else {
+      const mg = ext([[-0.335, -0.1], [-0.349, -0.15], [-0.371, -0.196], [-0.402, -0.236], [-0.347, -0.264], [-0.314, -0.224], [-0.292, -0.178], [-0.277, -0.132], [-0.272, -0.1]], 0.03, MAG);
+      const rb = ext([[-0.343, -0.205], [-0.36, -0.235], [-0.352, -0.24], [-0.336, -0.212]], 0.033, MAG);   // ребро-упор
+      g.userData.mag = grp(0, -0.104, -0.3, [mg, rb]);
+    }
+    box(0.01, 0.012, 0.016, MET, 0, -0.11, -0.262);                                                // защёлка магазина
+    ext([[-0.47, -0.05], [-0.672, -0.05], [-0.678, -0.068], [-0.664, -0.094], [-0.484, -0.094], [-0.47, -0.084]], 0.054, POLY);   // цевьё
+    for (const y of [-0.064, -0.08]) box(0.0558, 0.004, 0.16, 0x121212, 0, y, -0.575);
+    half(0.02, 0.17, POLY, 0, -0.035, -0.56);                                                      // накладка газовой трубки
+    cyl(0.011, 0.011, 0.075, MET, 0, -0.031, -0.683);                                              // газовая трубка
+    box(0.03, 0.042, 0.036, MET, 0, -0.042, -0.735);                                               // газовая камора
+    cyl(0.0098, 0.0098, L - 0.54, MD, 0, BY, -(0.47 + L - 0.07) / 2);                              // ствол
+    cyl(0.0028, 0.0028, 0.13, 0x6f6d66, 0, BY - 0.016, -0.735);                                    // шомпол
+    const fs = -(L - 0.08);
+    ext([[fs + 0.018, -0.045], [fs - 0.016, -0.045], [fs - 0.02, -0.072], [fs + 0.022, -0.072]], 0.03, MET);   // основание мушки
+    box(0.004, 0.03, 0.012, MET, -0.011, -0.031, fs); box(0.004, 0.03, 0.012, MET, 0.011, -0.031, fs); box(0.003, 0.022, 0.004, 0x0b0b0b, 0, -0.033, fs);
+    cyl(0.0135, 0.0135, 0.07, MET, 0, BY, -(L - 0.035));                                           // ДТК
+    for (const z of [-(L - 0.05), -(L - 0.025)]) box(0.0285, 0.006, 0.01, 0x070707, 0, BY, z);
+    cyl(0.0055, 0.0055, 0.003, 0x030303, 0, BY, -L - 0.001);
+    if (rp) [-1, 1].forEach((sd) => { const l = box(0.008, 0.21, 0.008, MD, sd * 0.016, BY - 0.02, -(L - 0.2)); l.rotation.x = -1.47; });
+    g.userData.muzzle = new V3(0, BY, -L - 0.005);
+  } else if (look === 'pkm') {
+    const L = 1.0, PO = 0x2a2a28;
+    box(0.06, 0.07, 0.36, BLK, 0, -0.078, -0.3); box(0.058, 0.016, 0.34, 0x222322, 0, -0.036, -0.3);   // коробка, крышка ствольной коробки
+    ext([[-0.12, -0.06], [0.14, -0.08], [0.15, -0.2], [0.12, -0.2], [0.05, -0.12], [-0.12, -0.105]], 0.044, PO);   // рамочный приклад
+    ext([[-0.165, -0.11], [-0.13, -0.11], [-0.098, -0.21], [-0.142, -0.215]], 0.034, PO);
+    cyl(0.013, 0.013, L - 0.45, BLK, 0, -0.06, -0.45 - (L - 0.45) / 2);
+    for (let i = 0; i < 6; i++) box(0.03, 0.004, 0.012, 0x101010, 0, -0.046, -0.52 - i * 0.05);
+    box(0.03, 0.032, 0.05, DARK, 0, -0.045, -0.62); cyl(0.016, 0.016, 0.06, BLK, 0, -0.06, -L + 0.02);
+    box(0.026, 0.03, 0.03, BLK, 0, -0.03, -L + 0.06); box(0.003, 0.018, 0.004, 0x111111, 0, -0.012, -L + 0.06);
+    box(0.026, 0.014, 0.03, BLK, 0, -0.022, -0.24); box(0.0075, 0.009, 0.006, BLK, -0.0052, -0.011, -0.24); box(0.0075, 0.009, 0.006, BLK, 0.0052, -0.011, -0.24);
+    const bx = box(0.09, 0.11, 0.12, 0x3d4a2c, 0.02, -0.15, -0.26), bl = box(0.02, 0.03, 0.1, 0xb08a40, -0.035, -0.09, -0.26); bl.rotation.z = 0.4;
+    g.userData.mag = grp(0.02, -0.1, -0.26, [bx, bl]);
+    const ch = box(0.012, 0.022, 0.04, 0x2a2a28, 0.036, -0.07, -0.34); g.userData.bolt = grp(0.036, -0.07, -0.34, [ch]);
+    [-1, 1].forEach((sd) => { const l = box(0.01, 0.2, 0.01, BLK, sd * 0.02, -0.07, -0.78); l.rotation.x = -1.3; });
+    g.userData.muzzle = new V3(0, -0.06, -L - 0.02);
   } else if (look === 'm4') {
-    box(0.05, 0.07, 0.34, 0x2b2c2a, 0, -0.085, -0.28);
-    box(0.03, 0.012, 0.36, BLK, 0, -0.044, -0.34);                       // планка
-    box(0.06, 0.06, 0.26, 0x2b2c2a, 0, -0.055, -0.52);
-    cyl(0.009, 0.009, 0.25, BLK, 0, -0.06, -0.78);
-    box(0.034, 0.11, 0.045, BLK, 0, -0.12, -0.1).rotation.x = 0.3;
-    box(0.045, 0.08, 0.2, 0x2b2c2a, 0, -0.11, 0.0);
-    box(0.03, 0.16, 0.06, 0x3a3a36, 0, -0.15, -0.28).rotation.x = 0.1;
-    for (let i = 0; i < 6; i++) box(0.03, 0.004, 0.008, 0x1a1a1a, 0, -0.0415, -0.2 - i * 0.05);  // пазы планки
-    box(0.012, 0.03, 0.03, 0x2b2c2a, 0.034, -0.06, -0.3);                 // толкатель затвора
-    box(0.062, 0.058, 0.01, 0x222322, 0, -0.055, -0.4); box(0.062, 0.058, 0.01, 0x222322, 0, -0.055, -0.62);  // тепловые накладки
-    cyl(0.013, 0.013, 0.07, BLK, 0, -0.06, -0.92);                        // пламегаситель
-    box(0.05, 0.016, 0.07, 0x33342f, 0, -0.04, -0.2);                     // ручка-переноска (основание)
-    // диоптр
-    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.0045, 0.0018, 6, 18), M(BLK)); ring.position.set(0, 0, -0.2); g.add(ring);
-    box(0.016, 0.03, 0.01, BLK, 0, -0.021, -0.2);
-    // треугольная мушка
-    box(0.003, 0.03, 0.004, 0x111111, 0, -0.015, -0.62);
-    box(0.004, 0.03, 0.01, BLK, -0.012, -0.016, -0.62); box(0.004, 0.03, 0.01, BLK, 0.012, -0.016, -0.62);
-    box(0.028, 0.012, 0.012, BLK, 0, -0.034, -0.62);
-    g.userData.muzzle = new V3(0, -0.06, -0.92);
+    // M4A1: плоский верх с планкой, раздельные верх/низ коробки, буферная трубка, дырчатый приклад
+    const AL = 0x2e3030, PO = 0x26272a, MD = 0x1c1e1f, BY = -0.064;
+    ext([[-0.118, -0.05], [-0.4, -0.05], [-0.4, -0.088], [-0.118, -0.088]], 0.046, AL);
+    box(0.022, 0.01, 0.29, AL, 0, -0.044, -0.26); for (let i = 0; i < 9; i++) box(0.0228, 0.004, 0.008, 0x151515, 0, -0.04, -0.13 - i * 0.031);
+    ext([[-0.12, -0.088], [-0.36, -0.088], [-0.36, -0.1], [-0.335, -0.128], [-0.262, -0.128], [-0.25, -0.105], [-0.17, -0.105], [-0.135, -0.098]], 0.044, AL);
+    cyl(0.0155, 0.0155, 0.22, MD, 0, -0.072, -0.01);
+    ext([[-0.03, -0.058], [0.1, -0.058], [0.118, -0.07], [0.12, -0.165], [0.1, -0.17], [0.07, -0.15], [0.02, -0.108], [-0.03, -0.095]], 0.042, PO);
+    box(0.044, 0.11, 0.012, 0x141414, 0, -0.114, 0.124);
+    ext([[-0.158, -0.105], [-0.124, -0.105], [-0.094, -0.2], [-0.104, -0.208], [-0.132, -0.206]], 0.03, PO);
+    box(0.012, 0.005, 0.085, AL, 0, -0.132, -0.205); box(0.006, 0.022, 0.01, MD, 0, -0.114, -0.19).rotation.x = 0.25;
+    box(0.0025, 0.02, 0.07, 0x080808, 0.0235, -0.068, -0.28);                                      // окно выброса
+    const fa = cyl(0.007, 0.007, 0.03, AL, 0.028, -0.062, -0.15); fa.rotation.set(0.6, 0, 0);       // досылатель
+    const ch = box(0.042, 0.008, 0.022, MD, 0, -0.052, -0.11); g.userData.bolt = grp(0, -0.052, -0.11, [ch]);   // рукоять заряжания
+    const mg = ext([[-0.33, -0.12], [-0.334, -0.18], [-0.343, -0.245], [-0.282, -0.25], [-0.272, -0.185], [-0.266, -0.12]], 0.026, 0x34352f);
+    const bp = box(0.03, 0.01, 0.066, 0x26272a, 0, -0.252, -0.31); bp.rotation.x = -0.08;
+    g.userData.mag = grp(0, -0.12, -0.298, [mg, bp]);
+    cyl(0.027, 0.027, 0.22, PO, 0, BY, -0.512, 10);
+    for (let i = 0; i < 8; i++) cyl(0.0285, 0.0285, 0.008, 0x1a1a1a, 0, BY, -0.42 - i * 0.026, 10);
+    cyl(0.031, 0.031, 0.012, AL, 0, BY, -0.398); cyl(0.028, 0.028, 0.012, AL, 0, BY, -0.625);
+    cyl(0.0085, 0.0085, 0.3, MD, 0, BY, -0.77);
+    ext([[-0.648, -0.055], [-0.68, -0.055], [-0.68, -0.074], [-0.648, -0.074]], 0.03, MD);
+    ext([[-0.652, -0.055], [-0.676, -0.055], [-0.668, -0.012], [-0.658, -0.012]], 0.014, MD);
+    box(0.004, 0.03, 0.01, MD, -0.01, -0.022, -0.663); box(0.004, 0.03, 0.01, MD, 0.01, -0.022, -0.663); box(0.003, 0.016, 0.004, 0x0d0d0d, 0, -0.02, -0.663);
+    cyl(0.011, 0.011, 0.05, MD, 0, BY, -0.935); for (const a of [0, 1]) box(0.0225, 0.004, 0.026, 0x070707, 0, BY + (a ? 0.004 : -0.004), -0.94);
+    box(0.022, 0.022, 0.03, AL, 0, -0.03, -0.15);
+    const ring = new THREE.Mesh(vmTag(new THREE.TorusGeometry(0.0055, 0.002, 6, 18), MD), vmMat(MD)); ring.position.set(0, -0.016, -0.15); g.add(ring);
+    g.userData.muzzle = new V3(0, BY, -0.965);
   } else if (look === 'bot_rifle' || look === 'bot_mg' || look === 'bot_rk') {
     const AR = 0x5f656c, DK = 0x2c3036, JT = 0x1b1e22, mg = look === 'bot_mg', rk = look === 'bot_rk';
     box(0.13, 0.13, 0.42, AR, 0.05, -0.12, 0.08);                         // предплечье
@@ -1079,13 +1210,21 @@ function buildIron(look) {
     box(0.003, 0.03, 0.004, 0x111111, 0, -0.016, -1.6); box(0.005, 0.034, 0.01, BLK, -0.013, -0.018, -1.6); box(0.005, 0.034, 0.01, BLK, 0.013, -0.018, -1.6);
     g.userData.muzzle = new V3(0, -0.08, -1.82);
   } else if (look === 'rpg') {
-    cyl(0.04, 0.04, 0.95, 0x4b5636, 0, -0.07, -0.2);
-    cyl(0.05, 0.05, 0.12, 0x2a2a28, 0, -0.07, 0.28);
-    cyl(0.045, 0.085, 0.2, 0x55633b, 0, -0.07, -0.78);
-    const cone = new THREE.Mesh(new THREE.ConeGeometry(0.045, 0.18, 12), M(0x55633b)); cone.rotation.x = -Math.PI / 2; cone.position.set(0, -0.07, -0.97); g.add(cone);
-    box(0.03, 0.1, 0.04, BLK, 0, -0.14, -0.05);
-    box(0.03, 0.05, 0.14, BLK, -0.05, -0.03, -0.1);
-    g.userData.muzzle = new V3(0, -0.07, -0.7);
+    // РПГ-7В: труба с деревянной теплозащитой, раструб, две рукояти, ПГО-7, выстрел ПГ-7 в стволе
+    const OL = 0x4b5636, Y = -0.07;
+    cyl(0.0205, 0.0205, 0.95, 0x2a2c2d, 0, Y, -0.2);
+    cyl(0.03, 0.03, 0.24, 0x6b4a30, 0, Y, -0.12); for (const z of [-0.24, 0.0]) cyl(0.032, 0.032, 0.012, 0x2a2c2d, 0, Y, z);
+    cyl(0.026, 0.05, 0.16, 0x2a2c2d, 0, Y, 0.34); cyl(0.024, 0.024, 0.04, 0x2a2c2d, 0, Y, 0.25);
+    ext([[-0.06, Y - 0.02], [-0.025, Y - 0.02], [0.005, Y - 0.12], [-0.032, Y - 0.125]], 0.03, 0x24221f);
+    ext([[-0.33, Y - 0.02], [-0.3, Y - 0.02], [-0.285, Y - 0.1], [-0.318, Y - 0.105]], 0.03, 0x24221f);
+    box(0.014, 0.03, 0.05, 0x2a2c2d, 0, Y - 0.032, -0.05);
+    box(0.03, 0.05, 0.13, 0x1c1e1f, -0.05, Y + 0.035, -0.1); cyl(0.016, 0.016, 0.05, 0x111111, -0.05, Y + 0.042, -0.02); cyl(0.017, 0.017, 0.04, 0x111111, -0.05, Y + 0.042, -0.18);
+    box(0.02, 0.012, 0.03, 0x2a2c2d, -0.03, Y + 0.012, -0.1);
+    const st = cyl(0.018, 0.024, 0.2, 0x55633b, 0, Y, -0.66), mo = cyl(0.045, 0.034, 0.08, 0x55633b, 0, Y, -0.8), bo = cyl(0.045, 0.045, 0.12, 0x55633b, 0, Y, -0.9);
+    const cone = new THREE.Mesh(vmTag(new THREE.ConeGeometry(0.045, 0.16, 16), 0x55633b), vmMat(0x55633b)); cone.rotation.x = -Math.PI / 2; cone.position.set(0, Y, -1.04); g.add(cone);
+    const fz = cyl(0.008, 0.008, 0.04, 0x8a7a50, 0, Y, -1.13), band = cyl(0.046, 0.046, 0.012, 0x222222, 0, Y, -0.86);
+    g.userData.mag = grp(0, Y, -0.6, [st, mo, bo, cone, fz, band]);
+    g.userData.muzzle = new V3(0, Y, -0.7);
   }
   return g;
 }
@@ -1120,7 +1259,8 @@ function limbG(a, b, r1, r2, seg) {   // усечённый конус от a к
 function ellG(x, y, z, sx, sy, sz, rx, ry, rz) { const g = new THREE.SphereGeometry(1, 10, 7); _am.compose(new V3(x, y, z), _aq.setFromEuler(_ae.set(rx || 0, ry || 0, rz || 0)), new V3(sx, sy, sz)); g.applyMatrix4(_am); return g; }
 // cfg: r — центр пистолетной рукоятки, rt — её наклон, gr — её «радиус»; l — центр цевья, lr — радиус цевья; hs — масштаб кистей
 function buildArms(cfg) {
-  const glove = [], sleeve = [], cuff = [], hs = cfg.hs || 1, T = (g, m) => { g.applyMatrix4(m); return g; };
+  let glove = [], sleeve = [], cuff = []; const hs = cfg.hs || 1, T = (g, m) => { g.applyMatrix4(m); return g; };
+  const g = new THREE.Group(), side = () => { const q = new THREE.Group(); [[glove, ARM.glove], [cuff, ARM.cuff], [sleeve, ARM.sleeve]].forEach(([l, m]) => { const mesh = new THREE.Mesh(mergeGeos(l), m); mesh.renderOrder = 1; q.add(mesh); }); glove = []; sleeve = []; cuff = []; g.add(q); return q; };
   // правая: обхват рукоятки — кисть справа-сзади, четыре пальца вокруг передней стороны, большой палец сверху слева
   { const mR = new THREE.Matrix4().compose(new V3(...cfg.r), _aq.setFromEuler(_ae.set(cfg.rt || 0, 0, 0)), new V3(hs, hs, hs)), R = (cfg.gr || 0.019) / hs + 0.0092;
     glove.push(T(ellG(0.025, 0.0, 0.016, 0.017, 0.046, 0.04, 0, 0.35, -0.12), mR));
@@ -1129,6 +1269,7 @@ function buildArms(cfg) {
     glove.push(T(limbG(new V3(0.03, -0.02, 0.04), new V3(0.05, -0.06, 0.1), 0.03, 0.033, 10), mR));
     cuff.push(T(limbG(new V3(0.046, -0.052, 0.088), new V3(0.06, -0.08, 0.13), 0.039, 0.041, 10), mR));
     sleeve.push(T(limbG(new V3(0.056, -0.075, 0.122), new V3(0.15, -0.26, 0.42), 0.042, 0.056, 12), mR)); }
+  g.userData.R = side();
   // левая: цевьё лежит в ладони, пальцы обхватывают его справа, большой палец — вдоль левого бока
   { const mL = new THREE.Matrix4().compose(new V3(...cfg.l), _aq.set(0, 0, 0, 1), new V3(hs, hs, hs)), R = (cfg.lr || 0.031) / hs + 0.0088;
     glove.push(T(ellG(-0.006, -R - 0.004, 0.004, 0.036, 0.017, 0.048, 0, 0, 0.35), mL));
@@ -1137,19 +1278,19 @@ function buildArms(cfg) {
     glove.push(T(limbG(new V3(-0.03, -R - 0.012, 0.035), new V3(-0.06, -R - 0.05, 0.1), 0.029, 0.032, 10), mL));
     cuff.push(T(limbG(new V3(-0.056, -R - 0.045, 0.09), new V3(-0.075, -R - 0.075, 0.13), 0.038, 0.04, 10), mL));
     sleeve.push(T(limbG(new V3(-0.07, -R - 0.07, 0.12), new V3(-0.4, -R - 0.27, 0.36), 0.041, 0.056, 12), mL)); }
-  const g = new THREE.Group();
-  [[glove, ARM.glove], [cuff, ARM.cuff], [sleeve, ARM.sleeve]].forEach(([l, m]) => { const mesh = new THREE.Mesh(mergeGeos(l), m); mesh.renderOrder = 1; g.add(mesh); });
+  g.userData.L = side();
   return g;
 }
 const ARMS_AT = {
-  ak:  { r: [0, -0.14, -0.14], rt: 0.25, gr: 0.02, l: [0, -0.06, -0.55], lr: 0.031 },
-  rpk: { r: [0, -0.14, -0.14], rt: 0.25, gr: 0.02, l: [0, -0.06, -0.55], lr: 0.031 },
-  pkm: { r: [0, -0.14, -0.14], rt: 0.25, gr: 0.02, l: [0, -0.07, -0.47], lr: 0.034 },
-  m4:  { r: [0, -0.12, -0.1], rt: 0.3, gr: 0.02, l: [0, -0.055, -0.5], lr: 0.034 },
-  rpg: { r: [0, -0.14, -0.05], rt: 0, gr: 0.018, l: [0, -0.07, -0.36], lr: 0.043 },
+  ak:  { r: [0, -0.157, -0.134], rt: -0.27, gr: 0.02, l: [0, -0.072, -0.575], lr: 0.03 },
+  rpk: { r: [0, -0.157, -0.134], rt: -0.27, gr: 0.02, l: [0, -0.072, -0.575], lr: 0.03 },
+  pkm: { r: [0, -0.16, -0.134], rt: -0.27, gr: 0.02, l: [0, -0.07, -0.47], lr: 0.034 },
+  m4:  { r: [0, -0.155, -0.127], rt: -0.27, gr: 0.019, l: [0, -0.064, -0.52], lr: 0.03 },
+  rpg: { r: [0, -0.142, -0.028], rt: -0.28, gr: 0.018, l: [0, -0.07, -0.42], lr: 0.025 },
   sniper: { r: [0, -0.074, 0.037], rt: 0.12, gr: 0.012, l: [0, -0.031, -0.223], lr: 0.02, hs: 0.8 },
 };
-const HIP_S = new V3(0.16, -0.17, -0.32), HIP_I = new V3(0.15, -0.12, -0.16), HIP_R = new V3(0.17, -0.03, 0.05), ADS = new V3(0, 0, -0.1);
+const HIP_S = new V3(0.16, -0.17, -0.32), HIP_I = new V3(0.14, -0.072, -0.1), HIP_R = new V3(0.17, -0.03, 0.05), ADS = new V3(0, 0, -0.1);
+const VMROT = { y: 0.18, z: -0.25, x: 0.035 };   // поворот оружия у бедра: виден бок ствольной коробки
 const rifleModels = {};
 function showRifleModel() {
   while (rifleHolder.children.length) rifleHolder.remove(rifleHolder.children[0]);
@@ -1159,7 +1300,15 @@ function showRifleModel() {
     if (rf.type === 'sniper' && rf.org !== 'BOT') { m = buildRifle(rf.look); m.scale.setScalar(0.62); m.rotation.y = 0.05; m.userData.muzzle = new V3(0, -0.02, -(0.25 + 1.1) * 0.62); }
     else m = buildIron(rf.look);
     const at = rf.type === 'sniper' && rf.org !== 'BOT' ? ARMS_AT.sniper : ARMS_AT[rf.look];
-    if (at) { const w = new THREE.Group(); w.add(m); const arms = buildArms(at); if (m.rotation.y) arms.rotation.y = m.rotation.y; w.add(arms); w.userData.muzzle = m.userData.muzzle; m = w; }
+    if (at) {
+      const w = new THREE.Group(); w.add(m); const arms = buildArms(at); if (m.rotation.y) arms.rotation.y = m.rotation.y; w.add(arms);
+      const U = w.userData; U.muzzle = m.userData.muzzle; U.L = arms.userData.L; U.R = arms.userData.R; U.mag = m.userData.mag; U.bolt = m.userData.bolt;
+      w.updateMatrixWorld(true); const lp = new V3(...at.l).multiplyScalar(1), rp = new V3(...at.r), v = new V3();
+      if (U.mag) { U.magRest = U.mag.position.clone(); U.mag.getWorldPosition(v); U.magGrab = v.clone().add(new V3(0, -0.06, -0.01).multiplyScalar(m.scale.x)).sub(lp); }
+      if (U.bolt) { U.boltRest = U.bolt.position.clone(); U.bolt.getWorldPosition(v); U.boltGrabL = v.clone().sub(lp).add(new V3(0.012, 0.012, 0)); U.boltGrabR = v.clone().sub(rp).add(new V3(0.01, -0.01, 0.01)); }
+      U.scale = m.scale.x;
+      m = w;
+    }
     rifleModels[rf.look] = m;
   }
   const mdl = rifleModels[rf.look];
@@ -1328,7 +1477,8 @@ const shotKind = (rf, heavy, robot) => (rf ? (rf.silent ? 'silent' : rf.type ===
 function sndShot(power, auto) {
   if (!AC || !S.sound) return; const t = AC.currentTime, rf = curRifle(), kind = shotKind(rf);
   playBuf(shotBuf(kind), t, 1.5 * power, 0.96 + Math.random() * 0.08, null, kind === 'silent' ? 0.1 : 0.55);
-  if (rf.type !== 'rocket' && Math.random() < (auto ? 0.35 : 0.9)) { const tc = t + 0.38 + Math.random() * 0.2; tone(tc, 3800 + Math.random() * 900, 0.06, 0.06, 'triangle', 3000); tone(tc + 0.09, 4300, 0.04, 0.035, 'triangle'); }
+  if (rf.type !== 'rocket' && rf.type !== 'sniper') sfx('mech', 0.22);
+  if (rf.type !== 'rocket' && Math.random() < (auto ? 0.4 : 0.9)) sfx('shell' + ((Math.random() * 3) | 0), 0.3, 0.32 + Math.random() * 0.2);
 }
 function sndShotOld(power, auto) {
   if (!AC || !S.sound) return; const t = AC.currentTime, rf = curRifle();
@@ -1565,7 +1715,7 @@ function selectRifle(i) {
   if (HOOK.dead) return;
   if (i === S.rifle && rifleModels[curRifle().look]) return;
   S.rifle = (i + RIFLES.length) % RIFLES.length; save();
-  cycleT = 0.6; reloadT = 0;
+  cycleT = 0.6; reloadT = 0; VM.draw = 1; VM.act = null; sfx('rustle', 0.35); sfx('click', 0.4, 0.3);
   const m = AIM.mode; AIM.mode = 'hip'; showRifleModel(); if (m !== 'hip') setAim(m); else setAim('hip');
   updateWeaponUI(); updateTurUI();
 }
@@ -1575,9 +1725,11 @@ function reload() {
   if (reloadT > 0 || st.ammo === rf.mag || HOOK.dead) return;
   if (st.reserve === 0) return;
   if (st.mags === 0) { if (HOOK.noAmmo) HOOK.noAmmo(); return; }
-  reloadT = rf.type === 'rocket' ? 3.6 : rf.id === 'pkm' ? 5.5 : rf.type === 'auto' ? 2.4 : rf.semi ? 2.6 : 3.2;
-  reloadDur = reloadT;
-  if (AC && S.sound) { const t = AC.currentTime; noiseHit(t + 0.3, 0.07, 'bandpass', 1500, 0.4, 2); noiseHit(t + reloadT - 0.6, 0.08, 'bandpass', 2000, 0.45, 2); }
+  if (VM.act) return;
+  VM.empty = st.ammo <= 0;
+  reloadT = rf.type === 'rocket' ? 3.6 : rf.id === 'pkm' ? 5.5 : rf.type === 'auto' ? (VM.empty ? 2.7 : 2.2) : rf.semi ? 2.8 : 3.2;
+  reloadDur = reloadT; VM.evs = reloadEvents(rf, VM.empty);
+  if (AIM.mode !== 'hip' && rf.type !== 'rocket') setAim('hip');
   updateWeaponUI();
 }
 
@@ -1617,8 +1769,8 @@ function fire() {
   if (HOOK.dead) return;
   const rf = curRifle(), st = curTur();
   if (rf.type === 'mortar') { if (cycleT > 0) return; cycleT = rf.cycle; if (HOOK.fireMortar) HOOK.fireMortar(); return; }
-  if (reloadT > 0) return;
-  if (st.ammo <= 0) { if (rf.type !== 'auto' || !fireHeld || cycleT <= 0) reload(); return; }
+  if (reloadT > 0 || VM.act || VM.draw > 0.35) return;
+  if (st.ammo <= 0) { if (rf.type !== 'auto' || !fireHeld || cycleT <= 0) { if (rf.type !== 'rocket') sfx('click', 0.5); reload(); } return; }
   if (cycleT > 0) { if (rf.type === 'sniper' && !rf.semi) sndClick(); return; }
   if (P.sprint) return;
   st.ammo--; cycleT = rf.type === 'auto' ? 60 / rf.rpm : rf.type === 'rocket' ? 0.6 : rf.cycle;
@@ -1659,7 +1811,7 @@ function fire() {
   BRL.n++; BRL.last = simT; PUNCH = Math.min(1.5, PUNCH + (auto ? 0.35 : 1) * (0.5 + rf.recoil * 0.5));
   if (!rf.silent) { const mz2 = camera.position.clone().addScaledVector(dir, 1.6).addScaledVector(up, -0.12); fxPuff(mz2, 0xe2ddd2, 0.12, 0.9 + rf.recoil * 0.6, 0.9, dir.clone().multiplyScalar(2.2), 0.22); }
   if (!rf.silent && (!auto || STATS.shots % 3 === 0)) { const mz = camera.position.clone().addScaledVector(dir, 1.4).addScaledVector(up, -0.15); fxPuff(mz, 0xd8d4cc, 0.15, 0.9 + rf.recoil * 0.4, 1.2, dir.clone().multiplyScalar(1.5).add(new V3(0, 0.4, 0)), 0.35); }
-  if (rf.type === 'sniper' && !rf.semi) sndBolt(0.45);
+
   flash.material.opacity = 1;
   if (P.stance === 2 && (!auto || STATS.shots % 4 === 0)) { const mp = camera.position.clone().addScaledVector(dir, 1.2); mp.y = terrainH(mp.x, mp.z) + 0.05; spawnPuff(mp, 0xa89a7c, 0.9 * rf.recoil, 1.2, auto ? 2 : 4, 0.4, 0.3); }
   if (b && S.bcam && rf.type === 'sniper' && b.aim && b.aim.D >= 250 && !BCAM.b) { BCAM.b = b; BCAM.hold = 0; }
@@ -1959,11 +2111,12 @@ tapButton($('bJump'), jump);
 tapButton($('bLaser'), toggleLaser);
 tapButton($('bLeanL'), () => setLean(-1));
 tapButton($('bLeanR'), () => setLean(1));
-// граната: нужно удержать кнопку ~0,3 с — случайно не бросишь
+// граната: нужно удержать кнопку ~0,3 с — случайно не бросишь; бросок — с анимацией (чека, замах)
+function throwG() { if (HOOK.grenade && (!HOOK.grenReady || HOOK.grenReady())) startAction('throw', 0.85, HOOK.grenade, 0.5); }
 (function () {
   const el = $('bGren'); let tm = null;
   const cancel = () => { if (tm) { clearTimeout(tm); tm = null; } el.classList.remove('on'); };
-  el.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); audioInit(); cancel(); el.classList.add('on'); tm = setTimeout(() => { tm = null; el.classList.remove('on'); if (HOOK.grenade) HOOK.grenade(); }, 320); });
+  el.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); audioInit(); cancel(); el.classList.add('on'); tm = setTimeout(() => { tm = null; el.classList.remove('on'); throwG(); }, 320); });
   ['pointerup', 'pointercancel', 'pointerleave'].forEach((ev) => el.addEventListener(ev, cancel));
 })();
 tapButton($('bVision'), () => setVision(VIS.mode === 'off' ? 'nvg' : VIS.mode === 'nvg' ? 'thermal' : 'off'));
@@ -2004,7 +2157,7 @@ window.addEventListener('keydown', (e) => {
   else if (k === 'KeyE') jump();
   else if (k === 'KeyO') setLean(-1);
   else if (k === 'KeyP') setLean(1);
-  else if (k === 'KeyK' && HOOK.grenade) HOOK.grenade();
+  else if (k === 'KeyK') throwG();
   else if (k === 'KeyN') setVision(VIS.mode === 'off' ? 'nvg' : VIS.mode === 'nvg' ? 'thermal' : 'off');
   else if (k === 'KeyH' && HOOK.medkit) HOOK.medkit();
   else if (k === 'KeyT' && HOOK.squadMenu) HOOK.squadMenu();
@@ -2054,7 +2207,8 @@ function updatePlayer(dt) {
   if (AC && S.sound && P.moving > 0.3 && P.jy <= 0 && Math.floor(pb / Math.PI) !== Math.floor(P.bob / Math.PI)) {
     const t = AC.currentTime, k = P.sprint ? 1.4 : P.stance ? 0.5 : 1;
     if (P.robot) { noiseHit(t, 0.09, 'lowpass', 260, 0.35 * k); tone(t + 0.01, 1900 + Math.random() * 400, 0.05, 0.05 * k, 'triangle'); tone(t, 900, 0.06, 0.04 * k, 'square', 600); }
-    else { noiseHit(t, 0.09, 'bandpass', 900 + Math.random() * 500, 0.16 * k, 1.2); noiseHit(t + 0.03, 0.12, 'highpass', 3000, 0.05 * k); }
+    else if (P.stance === 2) sfx('rustle', 0.35);
+    else { sfx('step' + ((Math.random() * 6) | 0), 0.5 * k); if (P.sprint || Math.random() < 0.35) sfx('gear' + ((Math.random() * 4) | 0), 0.35 * k, 0.02); }
   }
 }
 function updateSway(dt) {
@@ -2083,6 +2237,130 @@ function updateSway(dt) {
   cycleT = Math.max(0, cycleT - dt);
   if (reloadT > 0) { reloadT -= dt; if (reloadT <= 0) { reloadT = 0; const st = curTur(); st.ammo = curRifle().mag; if (st.reserve != null) st.reserve = Math.max(0, st.reserve - 1); else if (st.mags != null) st.mags = Math.max(0, st.mags - 1); updateWeaponUI(); } }
 }
+/* ---------------- анимации оружия в руках ---------------- */
+const VM = { spr: 0, st0: 0, stT: 0, stD: 0, py: null, pp: 0, lx: 0, ly: 0, draw: 0, act: null, empty: false, evs: [], bc: 0 };
+// ключи: [[u, [значения…]], …] — плавная интерполяция между соседними
+function kf(keys, u) {
+  if (u <= keys[0][0]) return keys[0][1];
+  for (let i = 1; i < keys.length; i++) if (u <= keys[i][0]) { const a = keys[i - 1], b = keys[i], t0 = (u - a[0]) / Math.max(1e-6, b[0] - a[0]), t = t0 * t0 * (3 - 2 * t0); return a[1].map((v, j) => v + (b[1][j] - v) * t); }
+  return keys[keys.length - 1][1];
+}
+const BOLT_K = [[0, [0, 0]], [0.2, [1, 0]], [0.42, [1, 1]], [0.62, [1, 0]], [0.85, [0, 0]], [1, [0, 0]]];
+const _rp = { hand: new V3(), mag: new V3(), roll: 0, pitch: 0, dx: 0, dy: 0, magRot: 0, magVis: true, bolt: 0 };
+function vmReloadPose(rf, U, u) {
+  const R = _rp, G = U.magGrab || new V3(0, -0.1, 0.25), B = U.boltGrabL || G;
+  R.mag.set(0, 0, 0); R.magRot = 0; R.magVis = true; R.bolt = 0;
+  if (rf.type === 'rocket') {
+    const fr = [G.x, G.y, G.z - 0.5];
+    const h = kf([[0, [0, 0, 0]], [0.15, [-0.06, -0.38, 0.22]], [0.45, [-0.06, -0.38, 0.22]], [0.62, fr], [0.8, [G.x, G.y, G.z]], [0.88, [G.x, G.y, G.z]], [1, [0, 0, 0]]], u);
+    R.hand.set(h[0], h[1], h[2]);
+    if (u < 0.45) R.magVis = false; else if (u < 0.8) R.mag.set(h[0] - G.x, h[1] - G.y, h[2] - G.z);
+    const w = kf([[0, [0, 0]], [0.15, [0.08, 0.05]], [0.5, [-0.12, 0.32]], [0.85, [-0.1, 0.28]], [1, [0, 0]]], u);
+    R.roll = w[0]; R.pitch = w[1]; R.dx = 0; R.dy = -w[1] * 0.08; return R;
+  }
+  const E = VM.empty, out = [-0.06, -0.42, 0.22];
+  const keys = [[0, [0, 0, 0]], [0.13, [G.x, G.y, G.z]], [0.22, [G.x, G.y - 0.09, G.z + 0.02]], [0.34, out], [0.5, out], [0.58, [G.x, G.y - 0.1, G.z + 0.03]], [0.66, [G.x, G.y, G.z]], [0.7, [G.x, G.y - 0.012, G.z]]];
+  if (E) keys.push([0.78, [B.x, B.y, B.z]], [0.83, [B.x, B.y, B.z + 0.07]], [0.86, [B.x, B.y, B.z + 0.07]], [0.9, [B.x, B.y, B.z]], [1, [0, 0, 0]]);
+  else keys.push([0.8, [G.x * 0.4, G.y * 0.4, G.z * 0.4]], [1, [0, 0, 0]]);
+  const h = kf(keys, u); R.hand.set(h[0], h[1], h[2]);
+  if (u >= 0.13 && u < 0.22) R.mag.set(h[0] - G.x, h[1] - G.y, h[2] - G.z);
+  else if (u >= 0.22 && u < 0.5) { const f = (u - 0.22) / 0.12; R.mag.set(0, -0.09 - f * f * 0.35, 0.02 + f * 0.04); R.magRot = f * 0.8; R.magVis = f < 1; }
+  else if (u >= 0.5 && u < 0.66) R.mag.set(h[0] - G.x, h[1] - G.y, h[2] - G.z);
+  if (E && U.bolt && u >= 0.78 && u < 0.9) R.bolt = Math.max(0, h[2] - B.z);
+  const w = kf(E ? [[0, [0, 0, 0]], [0.13, [-0.5, 0.1, 0.05]], [0.62, [-0.5, 0.12, 0.05]], [0.7, [-0.4, 0.08, 0.04]], [0.78, [-0.35, 0.1, 0.03]], [0.9, [-0.35, 0.1, 0.03]], [1, [0, 0, 0]]]
+    : [[0, [0, 0, 0]], [0.13, [-0.5, 0.1, 0.05]], [0.62, [-0.5, 0.12, 0.05]], [0.7, [-0.4, 0.08, 0.04]], [1, [0, 0, 0]]], u);
+  R.roll = w[0]; R.pitch = w[1]; R.dy = w[2]; R.dx = Math.abs(w[0]) * 0.04;
+  return R;
+}
+function reloadEvents(rf, empty) {
+  if (rf.type === 'rocket') return [{ u: 0.08, s: 'rustle' }, { u: 0.55, s: 'pouch' }, { u: 0.78, s: 'rocketIn', g: 0.8 }, { u: 0.9, s: 'click' }];
+  const e = [{ u: 0.12, s: 'magOut' }, { u: empty ? 0.3 : 0.32, s: empty ? 'magDrop' : 'pouch', g: 0.5 }, { u: 0.46, s: 'pouch', g: 0.5 }, { u: 0.65, s: 'magIn', g: 0.9 }, { u: 0.7, s: 'click', g: 0.5 }];
+  if (empty) e.push({ u: 0.82, s: 'boltBack' }, { u: 0.875, s: 'boltFwd', g: 0.9 });
+  return e;
+}
+// действия: перевязка, бросок гранаты — оружие опущено, видны руки
+let AH = null;
+function actHandsBuild() {
+  AH = new THREE.Group(); camera.add(AH); AH.visible = false;
+  const hand = (sx) => { const q = new THREE.Group();
+    const geo = mergeGeos([ellG(0, 0, 0, 0.036, 0.02, 0.05), ...[0, 1, 2, 3].map((i) => limbG(new V3(sx * (-0.022 + i * 0.015), 0.004, -0.04), new V3(sx * (-0.024 + i * 0.016), -0.012, -0.075), 0.008, 0.007, 6)), limbG(new V3(sx * 0.03, 0, -0.01), new V3(sx * 0.045, 0.01, -0.045), 0.009, 0.008, 6)]);
+    const gm = new THREE.Mesh(geo, ARM.glove); q.add(gm);
+    const sl = new THREE.Mesh(mergeGeos([limbG(new V3(0, -0.005, 0.045), new V3(sx * 0.03, -0.03, 0.12), 0.03, 0.033, 10)]), ARM.cuff); q.add(sl);
+    const sv = new THREE.Mesh(mergeGeos([limbG(new V3(sx * 0.03, -0.03, 0.115), new V3(sx * 0.12, -0.2, 0.42), 0.041, 0.055, 12)]), ARM.sleeve); q.add(sv);
+    q.children.forEach((m) => { m.renderOrder = 1; }); AH.add(q); return q; };
+  AH.userData.L = hand(-1); AH.userData.R = hand(1);
+  const roll = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.05, 14), new THREE.MeshLambertMaterial({ color: 0xe9e5da })); roll.rotation.z = Math.PI / 2; roll.position.set(0, 0.0, -0.06); AH.userData.R.add(roll); AH.userData.roll = roll;
+  const strip = new THREE.Mesh(new THREE.PlaneGeometry(0.045, 0.16), new THREE.MeshLambertMaterial({ color: 0xefebe2, side: THREE.DoubleSide })); AH.add(strip); AH.userData.strip = strip;
+  const gr = new THREE.Group(); const body = new THREE.Mesh(vmTag(new THREE.SphereGeometry(0.03, 14, 10), 0x4b5636), vmMat(0x4b5636)); body.scale.set(1, 1.15, 1); gr.add(body);
+  const fz = new THREE.Mesh(vmTag(new THREE.CylinderGeometry(0.009, 0.009, 0.03, 10), 0x8a8a80), vmMat(0x8a8a80)); fz.position.y = 0.04; gr.add(fz);
+  const lv = new THREE.Mesh(vmTag(new THREE.BoxGeometry(0.008, 0.06, 0.012), 0x8a8a80), vmMat(0x8a8a80)); lv.position.set(0.026, 0.012, 0); lv.rotation.z = -0.15; gr.add(lv);
+  gr.position.set(0, 0.01, -0.07); AH.userData.R.add(gr); AH.userData.gren = gr;
+  AH.traverse((o) => { o.renderOrder = 2; });
+}
+function startAction(kind, dur, fn, at) {
+  if (VM.act || HOOK.dead || reloadT > 0) return false;
+  if (AIM.mode !== 'hip') setAim('hip');
+  VM.act = { k: kind, t: 0, dur, fn, at: at == null ? 0.95 : at, fired: false };
+  if (kind === 'bandage') sfx('rip', 0.7); else if (kind === 'throw') sfx('pin', 0.7);
+  return true;
+}
+function vmActHands(dt, actK) {
+  const a = VM.act;
+  if (a && HOOK.dead) { VM.act = null; }
+  if (!VM.act) { if (AH) AH.visible = false; return; }
+  if (!AH) actHandsBuild();
+  a.t += dt; const u = a.t / a.dur;
+  if (!a.fired && u >= a.at) { a.fired = true; try { if (a.fn) a.fn(); } catch (e) { /* ignore */ } if (a.k === 'bandage') sfx('rip', 0.55); }
+  if (u >= 1) { VM.act = null; AH.visible = false; return; }
+  AH.visible = true; const L = AH.userData.L, R = AH.userData.R, up = (1 - actK) * 0.3, w = a.t * 8;
+  if (a.k === 'bandage') {
+    L.visible = true; AH.userData.roll.visible = true; AH.userData.gren.visible = false; AH.userData.strip.visible = true;
+    L.position.set(-0.06 + Math.sin(w * 0.5) * 0.01, -0.15 - up, -0.32); L.rotation.set(0.2, 0.3, 0.9);
+    R.position.set(-0.03 + Math.cos(w) * 0.055, -0.14 - up + Math.sin(w) * 0.045, -0.3); R.rotation.set(0.3, -0.2, -0.5 + Math.sin(w) * 0.3);
+    AH.userData.roll.rotation.x = w * 2;
+    const st = AH.userData.strip; st.position.set((L.position.x + R.position.x) / 2, (L.position.y + R.position.y) / 2, -0.31); st.lookAt(camera.position); st.rotation.z = Math.atan2(R.position.y - L.position.y, R.position.x - L.position.x) + Math.PI / 2;
+  } else {
+    AH.userData.roll.visible = false; AH.userData.strip.visible = false; AH.userData.gren.visible = u < 0.5;
+    L.visible = u < 0.3; L.position.set(0.05, -0.22 - up + Math.sin(Math.min(1, u / 0.25) * Math.PI) * 0.04, -0.32); L.rotation.set(0.2, 0, -0.6);
+    const p = kf([[0, [0.16, -0.3, -0.32]], [0.15, [0.12, -0.2, -0.3]], [0.42, [0.2, -0.04, -0.12]], [0.52, [0.06, 0.02, -0.55]], [0.75, [0.1, -0.35, -0.4]], [1, [0.1, -0.45, -0.4]]], u);
+    R.position.set(p[0], p[1], p[2]); R.rotation.set(-0.4 + u, 0, -0.3);
+    if (u > 0.45 && !a.wh) { a.wh = true; sfx('whoosh', 0.6); }
+  }
+}
+/* ---------------- звуки механики: заранее синтезированные буферы ---------------- */
+const SFXB = {};
+function sfxFill(name, d, sr) {
+  let s0 = name.length * 977 + 3; const R = () => { s0 = (s0 * 16807) % 2147483647; return s0 / 1073741823.5 - 1; };
+  // удар стальной детали: несколько негармоничных мод + щелчок
+  const clank = (t0, f, g, tau, nz) => { const i0 = Math.floor(t0 * sr); const ratios = [1, 1.59, 2.37, 3.62, 5.1], amps = [1, 0.6, 0.45, 0.3, 0.18];
+    for (let i = i0; i < d.length && i < i0 + sr * tau * 6; i++) { const t = (i - i0) / sr; let v = (nz || 0.6) * R() * Math.exp(-t / 0.0025);
+      for (let k = 0; k < 5; k++) v += amps[k] * Math.sin(2 * Math.PI * f * ratios[k] * t) * Math.exp(-t / (tau / (1 + k * 0.6)));
+      d[i] += v * g; } };
+  // шорох/скольжение: шум через простой фильтр, огибающая
+  const scrape = (t0, dur, g, br) => { const i0 = Math.floor(t0 * sr), n = Math.floor(dur * sr); let l = 0; for (let i = 0; i < n && i0 + i < d.length; i++) { const t = i / n; l += (R() - l) * br; d[i0 + i] += (R() - l) * g * Math.sin(Math.PI * t) * (0.6 + 0.4 * Math.sin(t * 60)); } };
+  const thump = (t0, f, g, tau) => { const i0 = Math.floor(t0 * sr); for (let i = i0; i < d.length && i < i0 + sr * tau * 6; i++) { const t = (i - i0) / sr; d[i] += Math.sin(2 * Math.PI * f * t * (1 - t * 2)) * Math.exp(-t / tau) * g; } };
+  if (name === 'magOut') { clank(0, 2600, 0.5, 0.01); scrape(0.02, 0.09, 0.5, 0.5); clank(0.1, 1500, 0.35, 0.015); }
+  else if (name === 'magIn') { scrape(0, 0.05, 0.4, 0.4); clank(0.05, 1100, 1, 0.03, 1); thump(0.05, 140, 0.8, 0.03); clank(0.075, 2200, 0.4, 0.012); }
+  else if (name === 'magDrop') { thump(0.12, 90, 0.6, 0.05); scrape(0.12, 0.08, 0.35, 0.15); clank(0.13, 700, 0.25, 0.02); }
+  else if (name === 'pouch') { scrape(0, 0.18, 0.6, 0.12); scrape(0.1, 0.12, 0.4, 0.3); }
+  else if (name === 'boltBack') { scrape(0, 0.06, 0.5, 0.6); clank(0.055, 1700, 0.8, 0.02); }
+  else if (name === 'boltFwd') { clank(0, 1250, 1, 0.035, 1); clank(0.012, 2900, 0.5, 0.012); thump(0, 180, 0.5, 0.02); }
+  else if (name === 'click') { clank(0, 3300, 0.6, 0.006); }
+  else if (name === 'rustle') { scrape(0, 0.32, 0.7, 0.08); scrape(0.12, 0.25, 0.4, 0.2); clank(0.15, 3100, 0.06, 0.02); }
+  else if (name === 'rip') { for (let k = 0; k < 14; k++) scrape(k * 0.028 + R() * 0.01, 0.03, 0.9 * (1 - k / 16), 0.7); }
+  else if (name === 'pin') { clank(0, 3400, 0.6, 0.04); clank(0.09, 2100, 0.4, 0.03); }
+  else if (name === 'whoosh') { scrape(0, 0.25, 0.7, 0.05); }
+  else if (name === 'rocketIn') { scrape(0, 0.12, 0.5, 0.25); thump(0.12, 160, 0.9, 0.04); clank(0.12, 900, 0.5, 0.03); }
+  else if (name === 'mech') { clank(0, 1900, 0.5, 0.012); clank(0.035, 1300, 0.6, 0.016); thump(0.035, 160, 0.3, 0.015); }
+  else if (name.startsWith('shell')) { const v = +name.slice(5); clank(0, 4100 + v * 420, 0.5, 0.03); clank(0.08 + v * 0.02, 4600 - v * 200, 0.3, 0.02); clank(0.15 + v * 0.03, 3900, 0.15, 0.015); }
+  else if (name.startsWith('step')) { const v = +name.slice(4); scrape(0, 0.08, 0.9, v % 2 ? 0.18 : 0.12); thump(0, 70 + v * 9, 0.5, 0.025); scrape(0.02, 0.06, 0.35, 0.6); }
+  else if (name.startsWith('gear')) { const v = +name.slice(4); clank(0, 2600 + v * 330, 0.12, 0.02); clank(0.03 + v * 0.01, 3300 - v * 200, 0.08, 0.015); scrape(0, 0.06, 0.15, 0.3); }
+}
+function sfx(name, gain, delay) {
+  if (!AC || !S.sound) return;
+  if (!SFXB[name]) { const len = { rustle: 0.45, rip: 0.5, pouch: 0.3, whoosh: 0.3, magDrop: 0.4, shell0: 0.4, shell1: 0.4, shell2: 0.4 }[name] || 0.25; SFXB[name] = mkBuf(len, (d, sr) => sfxFill(name, d, sr)); }
+  playBuf(SFXB[name], AC.currentTime + (delay || 0), (gain == null ? 0.7 : gain) * 0.9, 0.94 + Math.random() * 0.12, null, 0.12);
+}
 function applyCamera(dt) {
   const gy = terrainH(P.x, P.z);
   const run = P.sprint ? 2.2 : 1;
@@ -2104,20 +2382,56 @@ function applyCamera(dt) {
   let fov = fovFor(AIM.mode) * (1 + PUNCH * 0.012);
   if (sc.iron && (AIM.mode === 'scope' || AIM.blend > 0.01)) fov = lerp(S.fov || 65, sc.fov, AIM.blend);
   if (Math.abs(camera.fov - fov) > 1e-4) { camera.fov = fov; camera.updateProjectionMatrix(); }
+  // ===== оружие в руках: позиция, инерция, ходьба, бег, стойки, перезарядка, затвор, смена оружия, действия =====
   const hip = rf.type === 'sniper' ? HIP_S : rf.type === 'rocket' ? HIP_R : HIP_I;
-  const k = AIM.blend, mv = P.moving * (1 - k) * run;
-  if (AIM.mode === 'scope' && sc.iron && !sc.dot) rifleHolder.visible = AIM.blend < 0.8;
+  const k = AIM.blend, U = (rifleHolder.children[0] || {}).userData || {}, vr = (rf.type === 'auto' && !rf.mounted ? 1 : 0.35) * (1 - k);
+  VM.spr += ((P.sprint ? 1 : 0) - VM.spr) * Math.min(1, dt * 7);
+  const prone = P.stance === 2, crawl = prone ? P.moving : 0;
+  const mv = P.moving * (1 - k) * (run > 1 ? 1.6 : 1) * (prone ? 0 : 1);
+  if (P.stance !== VM.st0) { VM.stT = 1; VM.stD = P.stance > VM.st0 ? 1 : -1; VM.st0 = P.stance; sfx('rustle', 0.5); }
+  VM.stT = Math.max(0, VM.stT - dt * 2.6);
+  // инерция: оружие отстаёт от поворота взгляда
+  if (VM.py == null) { VM.py = P.yaw; VM.pp = P.pitch; }
+  let dyw = P.yaw - VM.py; while (dyw > Math.PI) dyw -= TAU; while (dyw < -Math.PI) dyw += TAU;
+  const dpt = P.pitch - VM.pp; VM.py = P.yaw; VM.pp = P.pitch;
+  const lagK = (1 - k * 0.8) / Math.max(dt, 1e-3);
+  VM.lx += (clamp(dyw * lagK * 0.012, -0.07, 0.07) - VM.lx) * Math.min(1, dt * 9);
+  VM.ly += (clamp(dpt * lagK * 0.012, -0.06, 0.06) - VM.ly) * Math.min(1, dt * 9);
+  VM.draw = Math.max(0, VM.draw - dt * 2.2);
+  const dr = VM.draw * VM.draw * (3 - 2 * VM.draw);
+  // действие (бинт, граната): оружие уходит вниз
+  let actK = 0;
+  if (VM.act) { const a = VM.act, u = a.t / a.dur; actK = clamp(Math.min(u / 0.18, (1 - u) / 0.18), 0, 1); actK = actK * actK * (3 - 2 * actK); }
+  const bx = Math.sin(P.bob) * 0.014 * mv, by = -Math.abs(Math.cos(P.bob)) * 0.012 * mv;
   rifleHolder.position.set(
-    lerp(hip.x, ADS.x, k) + Math.sin(P.bob) * 0.012 * mv,
-    lerp(hip.y, ADS.y, k) + Math.abs(Math.cos(P.bob)) * 0.012 * mv - (P.sprint ? 0.06 : 0),
-    lerp(hip.z, ADS.z, k) + REC.k * (k > 0.5 ? 0.25 : 0.6));
-  rifleHolder.rotation.set(REC.k * (k > 0.5 ? 0.6 : 2) + (P.sprint ? -0.5 : 0), P.sprint ? 0.6 : 0, 0);
-  { // перезарядка: оружие уходит вниз и набок, магазин меняется; у магазинных винтовок — ход затвора
-    const rl = reloadT > 0 ? Math.sin(Math.PI * clamp(1 - reloadT / reloadDur, 0, 1)) : 0;
-    const bolt = rf.type === 'sniper' && !rf.semi && cycleT > 0 && rf.cycle ? Math.sin(Math.PI * clamp(1 - cycleT / rf.cycle, 0, 1)) : 0;
-    rifleHolder.rotation.z += rl * 0.6 + bolt * 0.25; rifleHolder.rotation.x -= rl * 0.4 + bolt * 0.08;
-    rifleHolder.position.y -= rl * 0.08; rifleHolder.position.x -= rl * 0.035;
+    lerp(hip.x, ADS.x, k) + bx - VM.lx * 0.25 + Math.sin(P.bob * 0.5) * 0.03 * crawl + VM.spr * 0.02,
+    lerp(hip.y, ADS.y, k) + by - VM.ly * 0.2 - VM.spr * 0.05 - landDip * 0.25 - VM.stT * 0.045 - dr * 0.28 - actK * 0.32 - crawl * 0.06 + (prone ? 0.01 * (1 - k) : 0),
+    lerp(hip.z, ADS.z, k) + REC.k * (k > 0.5 ? 0.25 : 0.6) + VM.spr * 0.03);
+  rifleHolder.rotation.set(
+    VMROT.x * vr + REC.k * (k > 0.5 ? 0.6 : 2) - VM.spr * 0.45 + VM.ly * 0.9 - dr * 0.9 - actK * 0.5 - crawl * 0.35 + VM.stT * VM.stD * 0.08,
+    VM.spr * 0.75 - VM.lx * 0.9 + crawl * 0.5 * Math.sin(P.bob * 0.5) + VMROT.y * vr,
+    Math.sin(P.bob) * 0.02 * mv - VM.lx * 0.6 + VM.stT * 0.12 + crawl * 0.25 + VMROT.z * vr);
+  // перезарядка и затвор: кисти, магазин и рукоятка двигаются по ключам
+  const Lr = U.L, Rr = U.R, sc2 = U.scale || 1;
+  if (Lr) Lr.position.set(0, 0, 0); if (Rr) Rr.position.set(0, 0, 0);
+  if (U.mag) { U.mag.position.copy(U.magRest); U.mag.rotation.set(0, 0, 0); U.mag.visible = !(rf.type === 'rocket' && curTur().ammo <= 0 && reloadT <= 0); }
+  if (U.bolt) U.bolt.position.copy(U.boltRest);
+  if (reloadT > 0 && reloadDur > 0) {
+    const u = clamp(1 - reloadT / reloadDur, 0, 1), P_ = vmReloadPose(rf, U, u);
+    rifleHolder.rotation.z += P_.roll; rifleHolder.rotation.x += P_.pitch; rifleHolder.position.y += P_.dy; rifleHolder.position.x += P_.dx;
+    if (Lr) Lr.position.copy(P_.hand);
+    if (U.mag) { U.mag.position.add(P_.mag); U.mag.rotation.x = P_.magRot; U.mag.visible = P_.magVis; }
+    if (U.bolt && P_.bolt) U.bolt.position.z += P_.bolt / sc2;
+    VM.evs.forEach((e) => { if (!e.done && u >= e.u) { e.done = true; sfx(e.s, e.g || 0.7); } });
   }
+  const bolt = rf.type === 'sniper' && !rf.semi && cycleT > 0 && rf.cycle ? clamp(1 - cycleT / rf.cycle, 0, 1) : -1;
+  if (bolt >= 0 && Rr && U.boltGrabR) {   // рукой — к рукоятке затвора: вверх, назад, вперёд, вниз
+    const e = kf(BOLT_K, bolt); Rr.position.copy(U.boltGrabR).multiplyScalar(e[0]); Rr.position.z += e[1] * 0.1; if (U.bolt) U.bolt.position.z += e[1] * 0.1 / sc2;
+    rifleHolder.rotation.z += e[0] * 0.12; rifleHolder.position.y -= e[0] * 0.01;
+    if (!VM.bc) { VM.bc = 1; } if (VM.bc === 1 && bolt > 0.3) { VM.bc = 2; sfx('boltBack', 0.6); } if (VM.bc === 2 && bolt > 0.55) { VM.bc = 3; sfx('boltFwd', 0.65); }
+  } else VM.bc = 0;
+  vmActHands(dt, actK);
+  if (AIM.mode === 'scope' && sc.iron && !sc.dot) rifleHolder.visible = AIM.blend < 0.8;
 }
 
 /* ---------------- окружение ---------------- */
@@ -2727,7 +3041,7 @@ window.SS = {
   curRifle, curTur, scopeOf, selectRifle, setAim, setStance, updateWeaponUI, setRangeVisible, openMenu, renderMenu, targetSeg, paintRing, paintSteel, inPoly, SIL,
   IS_TOUCH, getSimT: () => simT, reload, rifleHolder, report, updateStats,
   shadows: !!Q.sh, SUN_DIR, RSTANCE, rangeAt, marchTerrain, WIDX: (id) => RIFLES.findIndex((r) => r.id === id),
-  getRenderer: () => renderer, setArmsSide, curTile, showTile, MAPM, FORESTS, riverZ, gullyX, VIS, setVision, sun, hemi, WEATHER, jump, input, SW, REC, Q, elevRad, emit, PSY, DR, setLean, updateTurUI, curScope,
+  getRenderer: () => renderer, matPatch, startAction, sfx, VM, dbgReload: (u) => { reloadT = reloadDur * (1 - u); }, dbgAct: (u) => { if (VM.act) VM.act.t = VM.act.dur * u; }, HIP_I, HIP_S, HIP_R, VMROT, setArmsSide, curTile, showTile, MAPM, FORESTS, riverZ, gullyX, VIS, setVision, sun, hemi, WEATHER, jump, input, SW, REC, Q, elevRad, emit, PSY, DR, setLean, updateTurUI, curScope,
 };
 /* ---------------- старт ---------------- */
 applyConditions(); newWind(); applyWeatherVisuals(); applyMode();

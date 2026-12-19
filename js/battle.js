@@ -25,22 +25,36 @@ function HS(r, x, y, z, c, sx, sy, sz) { const g = new THREE.SphereGeometry(r, 9
 function merge(items) {
   let n = 0;
   const gs = items.map(([g, c]) => { const ng = g.index ? g.toNonIndexed() : g; n += ng.attributes.position.count; return [ng, c]; });
-  const pos = new Float32Array(n * 3), col = new Float32Array(n * 3);
+  const pos = new Float32Array(n * 3), col = new Float32Array(n * 3), mat = new Float32Array(n);
   const cc = new THREE.Color(); let o = 0;
-  for (const [g, c] of gs) {
-    const cnt = g.attributes.position.count;
+  for (let k = 0; k < gs.length; k++) {
+    const [g, c] = gs[k], cnt = g.attributes.position.count, id = items[k][2] != null ? items[k][2] : MATID.get(c) || 0;
     pos.set(g.attributes.position.array, o * 3);
     cc.setHex(c);
-    for (let i = 0; i < cnt; i++) { col[(o + i) * 3] = cc.r; col[(o + i) * 3 + 1] = cc.g; col[(o + i) * 3 + 2] = cc.b; }
+    for (let i = 0; i < cnt; i++) { col[(o + i) * 3] = cc.r; col[(o + i) * 3 + 1] = cc.g; col[(o + i) * 3 + 2] = cc.b; mat[o + i] = id; }
     o += cnt;
   }
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
   geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  geo.setAttribute('aMat', new THREE.BufferAttribute(mat, 1));
   geo.computeVertexNormals(); geo.computeBoundingSphere();
   return geo;
 }
-const lamV = new THREE.MeshLambertMaterial({ vertexColors: true });
+const lamV = SS.matPatch(new THREE.MeshLambertMaterial({ vertexColors: true }));
+// материал детали по её цвету: 1 ткань-камуфляж, 2 кожа, 3 металл, 4 дерево оружия, 5 кордура, 6 штукатурка,
+// 7 доски, 9 шифер, 10 камень, 11 крашеный металл/пластик (узоры — SS.matPatch)
+const MATID = new Map();
+[[1, [0x5d6b40, 0x4c5834, 0x6b6a4a, 0x5f5e42, 0x3e4a2c, 0x4b5534, 0x6e7a4c, 0x3b4128, 0x7d7a55, 0x55603b, 0x55603c, 0x4e5937]],
+ [2, [0xc79c7a, 0xb8896a, 0x9a6f55, 0xbd9070]],
+ [3, [0x1c1d1c, 0x252625, 0x2a2a2a, 0x161616, 0x141414, 0x1a1a1a, 0x111111, 0x222222, 0x1f201f, 0x161816, 0x2a2a28, 0x1c1c1c, 0x262626, 0x1f1f1f, 0x262a24]],
+ [4, [0x5a3424, 0x3a2a20, 0x2b2522, 0x4a2e22, 0x6b4a30, 0x3a2a1c, 0x33251a]],
+ [5, [0x3d4630, 0x4a5538, 0x56603f, 0x4a5236, 0x4b5233, 0x56603d, 0x2b2b25, 0x22221e, 0x3c4330, 0x4a5236, 0x2f2e29, 0x2a2622, 0x161412]],
+ [7, [0x6b5238, 0x4f3c29, 0x4a3a28]],
+ [9, [0x5d3a2c, 0x6f6f6a, 0x55301f]],
+ [10, [0x6b6458, 0x7a6e62, 0x7d7464, 0x8a8478]],
+ [6, [0xb3a690, 0xd8d0bc]],
+ [11, [0x4d5733, 0x6b6a4f, 0x4a5232, 0x39402a, 0x2f3a2a, 0x252a24, 0x4b5636, 0x55633b, 0x3d4a2c, 0x2f3524, 0x7d858e, 0x474d55, 0xa6adb4, 0x24272c, 0x3a3a2a, 0x4d4c38]]].forEach(([id, l]) => l.forEach((c) => MATID.set(c, id)));
 
 /* ================= высота: траншеи, гнёзда, миномёты ================= */
 const HILL = { cz: 40 };
@@ -265,6 +279,7 @@ if (BATTLE_MAP) (function buildWorld() {
   const plank = 0x6b5238, plankD = 0x4f3c29, white = 0xcfc7b4, roofC = 0x5d3a2c, roofS = 0x6f6f6a, glass = 0x1b2024;
   // дом: стены, окна, дверь, двускатная крыша, труба
   function houseGeo(w, d, h, wall, roof) {
+    MATID.set(wall, 6);
     const it = [BX(w + 0.2, 0.6, d + 0.2, 0, -0.1, 0, 0x6b6458), BX(w, h, d, 0, h / 2, 0, wall)];
     for (const sx of [-1, 1]) for (let k = 0; k < Math.max(1, Math.floor(w / 2.6)); k++) { const ox = -w / 2 + (k + 0.5) * w / Math.max(1, Math.floor(w / 2.6)); it.push(BX(0.8, 0.9, 0.06, ox, h * 0.58, sx * (d / 2 + 0.02), glass)); it.push(BX(0.96, 0.08, 0.1, ox, h * 0.58 - 0.5, sx * (d / 2 + 0.04), white)); }
     it.push(BX(0.06, 0.9, 0.8, w / 2 + 0.02, h * 0.58, 0, glass), BX(0.06, 0.9, 0.8, -w / 2 - 0.02, h * 0.58, 0, glass));
@@ -380,7 +395,7 @@ if (BATTLE_MAP) (function batchStatic() {
   for (const m of fieldGroup.children) {
     if (!m.isMesh || m.isInstancedMesh || m.children.length || m.material.transparent) continue;
     const g0 = m.geometry; if (!g0.attributes.position) continue;
-    const at = ['position', 'normal'].concat(g0.attributes.uv && m.material.map ? ['uv'] : [], g0.attributes.color && m.material.vertexColors ? ['color'] : []);
+    const at = ['position', 'normal'].concat(g0.attributes.uv && m.material.map ? ['uv'] : [], g0.attributes.color && m.material.vertexColors ? ['color'] : [], g0.attributes.aMat ? ['aMat'] : []);
     if (!g0.attributes.normal) continue;
     const ck = Math.floor(m.position.x / 300) + ':' + Math.floor(m.position.z / 300);
     const key = m.material.uuid + '|' + at.join(',') + '|' + ck;
@@ -519,7 +534,7 @@ HOOK.climbY = (x, z) => (B.active ? climbY(x, z) : 0);
 /* ================= модели ================= */
 const PT = {};
 const MAXH = 210, MAXR = 110;
-const unitMat = new THREE.MeshLambertMaterial({ vertexColors: true });
+const unitMat = SS.matPatch(new THREE.MeshLambertMaterial({ vertexColors: true }));
 const glowMat = new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false });
 function defPart(key, geo, mult, glow) {
   const max = (key[0] === 'h' ? MAXH : MAXR) * (mult || 1);
@@ -1737,6 +1752,7 @@ function updateGrenades(dt) {
   }
 }
 function updateGrenBtn() { const b = $('bGren'); if (b) { $('grenTxt').textContent = 'ГРАНАТА ' + (PL.gren || 0); b.disabled = !(PL.gren > 0); } }
+HOOK.grenReady = () => PL.alive && !PL.downed && PL.gren > 0 && !HOOK.dead && !PL.robot;
 HOOK.grenade = function () {
   if (!PL.alive || !(PL.gren > 0) || HOOK.dead) return;
   const dir = new V3(0, 0, -1).applyQuaternion(camera.quaternion);
@@ -4197,7 +4213,16 @@ function squadCmd(c) {
     feed('Тройка: отходим!', 'me'); sq.order = 'hold';
   }
 }
+// аптечка: перевязка занимает время (оружие опущено), результат — в конце
 HOOK.medkit = function () {
+  if (!B.active || !PL.alive || PL.robot) return;
+  if (PL.kit > 0 && !PL.downed) {
+    const near = units.some((u) => u.team === PL.team && u.pos.distanceTo(PL.pos) < 3.2 && ((!u.alive && u.down && !u.dead && !u.evac) || (u.alive && u.hp < 90)));
+    if (near || PL.hp < 100) { if (SS.startAction) { if (!SS.startAction('bandage', near ? 3.2 : 2.6, () => { if (PL.alive && !PL.downed) medkitNow(); }, 0.92)) feed('Сначала закончите перезарядку / действие', 'me'); return; } }
+  }
+  medkitNow();
+};
+function medkitNow() {
   if (!B.active || !PL.alive || PL.robot) return;
   const medic = ADVM() ? B.match.role === 'medic' : S.role === 'medic';
   if (PL.kit > 0 && !PL.downed) {
