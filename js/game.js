@@ -1051,6 +1051,21 @@ function vmKit(g) {
 }
 const TRIT = new THREE.MeshBasicMaterial({ color: 0x8dff6e });
 function tritDots(g, pts) { const q = new THREE.Group(); pts.forEach((p) => { const m = new THREE.Mesh(new THREE.SphereGeometry(0.0017, 6, 4), TRIT); m.position.set(p[0], p[1], p[2]); q.add(m); }); q.visible = false; g.add(q); g.userData.trit = q; }
+// склейка неподвижных деталей модели по материалам: десятки вызовов отрисовки → несколько
+function mergeVM(g) {
+  const by = new Map();
+  g.children.slice().forEach((m) => { if (m.isMesh && m.geometry.attributes.aMat && m.material && !m.material.transparent) { if (!by.has(m.material)) by.set(m.material, []); by.get(m.material).push(m); } });
+  by.forEach((list, mat) => {
+    if (list.length < 2) return;
+    let n = 0; const gs = list.map((m) => { m.updateMatrix(); let q = m.geometry.clone().applyMatrix4(m.matrix); if (q.index) q = q.toNonIndexed(); n += q.attributes.position.count; return q; });
+    const pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), am = new Float32Array(n); let o = 0;
+    for (const q of gs) { const c = q.attributes.position.count; pos.set(q.attributes.position.array, o * 3); nor.set(q.attributes.normal.array, o * 3); am.set(q.attributes.aMat.array, o); o += c; }
+    const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); geo.setAttribute('aMat', new THREE.BufferAttribute(am, 1)); geo.computeBoundingSphere();
+    list.forEach((m) => { g.remove(m); m.geometry.dispose(); });
+    const mm = new THREE.Mesh(geo, mat); mm.renderOrder = list[0].renderOrder; g.add(mm);
+  });
+  return g;
+}
 // снайперские винтовки в натуральную величину: ствольная коробка, ложа/шасси, ствол, ДТК, магазин, открытые прицелы и планка под оптику
 function buildRifle(look) {
   const g = new THREE.Group();
@@ -1185,7 +1200,7 @@ function buildRifle(look) {
     flipUps(-0.1, -0.33, 0.0);
     U.sight = { y: 0.0, rail: new V3(0, -0.022, -0.15) }; tritDots(g, [[0, -0.0005, -0.33]]); BY = -0.07; U.muzzle = new V3(0, BY, -L - 0.01);
   }
-  return g;
+  return mergeVM(g);
 }
 function buildIron(look) {
   const g = new THREE.Group();
@@ -1331,7 +1346,7 @@ function buildIron(look) {
     g.userData.mag = grp(0, Y, -0.6, [st, mo, bo, cone, fz, band]);
     g.userData.muzzle = new V3(0, Y, -0.7);
   }
-  return g;
+  return mergeVM(g);
 }
 /* ---------------- руки в перчатках и рукава ---------------- */
 const camoTex = canvasTex(64, 64, (c) => {
@@ -1461,7 +1476,7 @@ function buildOptic(id, side) {
     box(0.03, 0.006, 0.05, BK, 0, axis + 0.004, 0.035).visible = false;
     lens(ro * 0.9, axis, -0.01 - ln / 2 - 0.083);
   }
-  g.userData.axis = b0 + axis; return g;
+  g.userData.axis = b0 + axis; return mergeVM(g);
 }
 // включить нужную оптику на модели и пересчитать линию прицеливания
 function opticSync() {
@@ -2330,7 +2345,8 @@ function throwG() { if (HOOK.grenade && (!HOOK.grenReady || HOOK.grenReady())) s
   const el = $('bGren'); let tm = null;
   const cancel = () => { if (tm) { clearTimeout(tm); tm = null; } el.classList.remove('on'); };
   el.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); audioInit(); cancel(); el.classList.add('on'); tm = setTimeout(() => { tm = null; el.classList.remove('on'); throwG(); }, 320); });
-  ['pointerup', 'pointercancel', 'pointerleave'].forEach((ev) => el.addEventListener(ev, cancel));
+  el.addEventListener('pointerup', () => { const was = !!tm; cancel(); if (was) throwG(); });   // короткое нажатие — тоже бросок
+  ['pointercancel', 'pointerleave'].forEach((ev) => el.addEventListener(ev, cancel));
 })();
 tapButton($('bVision'), () => setVision(VIS.mode === 'off' ? 'nvg' : VIS.mode === 'nvg' ? 'thermal' : 'off'));
 tapButton($('bSquad'), () => { if (HOOK.squadMenu) HOOK.squadMenu(); });

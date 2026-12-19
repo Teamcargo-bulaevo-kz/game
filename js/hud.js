@@ -3,7 +3,7 @@
 'use strict';
 const $ = (id) => document.getElementById(id);
 const IDS = ['bFire', 'bFireL', 'bScope', 'bScopeL', 'bBino', 'bBreath', 'bCrouch', 'bProne', 'bReload', 'bArt', 'bJump', 'bMore', 'bMed', 'bUse', 'bGren', 'bLeanL', 'bLeanR', 'bOptic', 'joy'];
-const NAMES = { bFire: 'Огонь', bFireL: 'Огонь (левый)', bScope: 'Прицел', bScopeL: 'Прицел (левый)', bBino: 'Бинокль', bBreath: 'Дыхание', bCrouch: 'Сидя', bProne: 'Лёжа', bReload: 'Перезарядка', bArt: 'Артиллерия', bJump: 'Прыжок', bMore: 'Ещё (ПНВ, лазер, наклоны, команды)', bMed: 'Аптечка', bUse: 'За пулемёт/миномёт/ящик', bGren: 'Граната (удерживать)', bLeanL: 'Наклон влево', bLeanR: 'Наклон вправо', bOptic: 'Смена прицела (мушка/оптика)', joy: 'Джойстик' };
+const NAMES = { bFire: 'Огонь', bFireL: 'Огонь (левый)', bScope: 'Прицел', bScopeL: 'Прицел (левый)', bBino: 'Бинокль', bBreath: 'Дыхание', bCrouch: 'Сидя', bProne: 'Лёжа', bReload: 'Перезарядка', bArt: 'Артиллерия', bJump: 'Прыжок', bMore: 'Ещё (ПНВ, лазер, наклоны, команды)', bMed: 'Аптечка', bUse: 'За пулемёт/миномёт/ящик', bGren: 'Граната', bLeanL: 'Наклон влево', bLeanR: 'Наклон вправо', bOptic: 'Смена прицела (мушка/оптика)', joy: 'Джойстик' };
 // центр кнопки — доля ширины/высоты экрана, s — диаметр в px, v — видимость
 // эталонный экран 851×393: справа — огонь и стойки, слева по краю — огонь (левый) с наклонами,
 // левая нижняя четверть — плавающий джойстик, верхние углы свободны под обзор
