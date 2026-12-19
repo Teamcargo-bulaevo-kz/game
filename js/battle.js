@@ -3480,7 +3480,7 @@ function matchKill(v) {
     B.kills++; HM.t = 0.45; HM.kind = 'kill';
     xpGain(head ? 150 : 100, head ? 'В голову' : 'Убийство');
     if (B.t - M.multiT < 4.5) M.multiN++; else M.multiN = 1; M.multiT = B.t;
-    if (M.multiN >= 2) xpGain(50 * (M.multiN - 1), ['', '', 'Двойное', 'Тройное', 'Четверное', 'Мясорубка'][Math.min(5, M.multiN)] + ' убийство');
+    if (M.multiN >= 2) xpGain(50 * (M.multiN - 1), M.multiN === 2 ? 'Двойное убийство' : M.multiN === 3 ? 'Тройное убийство' : M.multiN === 4 ? 'Четыре подряд' : 'Мясорубка');
     M.streak++; M.bestStreak = Math.max(M.bestStreak, M.streak);
     if (M.streak === 3) { M.uavT = B.t + 18; mPop('Серия 3 · БПЛА: противник на карте 18 с', 'st'); }
     if (M.streak === 5 || M.streak === 8 || M.streak === 12) { M.strikes++; mPop('Серия ' + M.streak + ' · Миномётный удар готов — кнопка «УДАР»', 'st'); }
@@ -3555,7 +3555,7 @@ function matchTick(dt) {
     if (w) {
       if (w !== 'draw') M.rounds[w]++;
       const txt = w === 'draw' ? 'Раунд ' + M.round + ': ничья' : 'Раунд ' + M.round + ' — ' + (w === me ? 'ВАШ' : 'за противником');
-      mPop(txt, w === me ? 'st' : 'bad'); if (w === me && PL.alive) xpGain(100, 'Раунд выигран');
+      mPop(txt, w === me ? 'st' : 'bad'); if (w === me) xpGain(PL.alive ? 150 : 100, 'Раунд выигран');
       if (M.rounds[w] >= M.goal) { matchEnd(w); return; }
       M.phase = 'roundEnd'; M.phT = B.t + 4; MUI.count.hidden = false; MUI.count.textContent = txt;
       return;
