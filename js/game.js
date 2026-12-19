@@ -2575,8 +2575,7 @@ function renderMenu() {
   if (rf.type === 'sniper') chips($('mScopes'), Object.values(SCOPES).filter((s) => !s.iron && !s.rocket).map((s) => [s.id, s.name]), scopeOf(rf).id, (id) => { S.scopes[rf.id] = id; const st = TUR[rf.id]; st.e = 0; st.w = 0; st.drum = 1; st.zoom = null; save(); renderMenu(); });
   else if (rf.type === 'auto' && rf.org !== 'BOT') chips($('mScopes'), [[rf.scope, SCOPES[rf.scope].name + ' (штатный)']].concat(AUTO_SC.map((k) => [k, SCOPES[k].name + (k === 'pso' ? ' 4×' : '')])), scopeOf(rf).id, (id) => { S.scopes[rf.id] = id === rf.scope ? null : id; save(); renderMenu(); });
   else chips($('mScopes'), [[scopeOf(rf).id, scopeOf(rf).name + ' — штатный']], scopeOf(rf).id, () => {});
-  chips($('mGmode'), [['range', 'Стрельбище'], ['battle', 'Бой']], S.gmode, (id) => { if (id === S.gmode) return; S.gmode = id; S.autostart = true; save(); location.reload(); });
-  $('teamRow').hidden = S.gmode !== 'battle';
+  showTile();
   if (!ROBOTS_ON) { S.foe = 'man'; $('mFoe').hidden = true; if ($('mFoe').previousElementSibling) $('mFoe').previousElementSibling.hidden = true; }
   else chips($('mFoe'), [['bot', 'Люди против роботов'], ['man', 'Люди против людей']], S.foe || 'bot', (id) => { S.foe = id; save(); renderMenu(); });
   const pvp = S.foe === 'man';
@@ -2590,9 +2589,7 @@ function renderMenu() {
   $('mNH').value = S.nH || 18; $('mNR').value = S.nR || 6;
 
   if ($('mNH').previousSibling) $('mNH').previousSibling.textContent = pvp ? 'Зелёных ' : 'Людей '; if ($('mNR').previousSibling) $('mNR').previousSibling.textContent = pvp ? 'Серых ' : 'Роботов ';
-  $('gmodeNote').textContent = S.gmode === 'battle'
-    ? 'Высота 112 с траншеями, «Корды» и миномёты; за ней лагерь с укрытием, оружейкой и медпунктом, дальше деревня — опорный пункт для отхода. Слева мельница (снайперская позиция), справа густая посадка. Потеря высоты — не конец: отходите в деревню мелкими группами, раненых несите в медпункты. Ценятся тактика и сбережённые люди. Выберите сценарий, сторону, численность (до 100) и роль.'
-    : 'Мишени от 100 до 1500 м, разбор каждого выстрела.';
+  $('gmodeNote').textContent = 'Большой бой на всей карте. Высота 112 с траншеями, «Корды» и миномёты; за ней лагерь с укрытием, оружейкой и медпунктом, дальше деревня — опорный пункт для отхода. Слева мельница (снайперская позиция), справа густая посадка. Потеря высоты — не конец: отходите в деревню мелкими группами, раненых несите в медпункты. Выберите сценарий, сторону, численность (до 100) и роль.';
   $('bRestart').hidden = !(started && S.gmode === 'battle');
   chips($('mWeather'), Object.entries(WEATHER).map(([k, w]) => [k, w.name + ' ' + (w.t > 0 ? '+' : '') + w.t + '°']), S.weather, (id) => { S.weather = id; save(); applyConditions(); applyWeatherVisuals(); renderMenu(); });
   chips($('mWind'), Object.entries(WINDS).map(([k, w]) => [k, w.name]), S.wind, (id) => { S.wind = id; save(); newWind(); renderMenu(); });
@@ -2607,8 +2604,7 @@ function renderMenu() {
   $('mOpts').querySelectorAll('.chip').forEach((c, i) => c.classList.toggle('on', !!(S[OPT[i][0]] !== false && S[OPT[i][0]])));
   chips($('mGyro'), [['off', 'Гироскоп выкл'], ['scope', 'Гироскоп в прицеле'], ['always', 'Гироскоп всегда']], S.gyro || 'off', (id) => { S.gyro = id; save(); renderMenu(); });
   [['mSensS', 'sensS', 2], ['mGyroS', 'gyroS', 2], ['mVol', 'vol', 2], ['mFov', 'fov', 0], ['mDmgE', 'dmgE', 0], ['mDmgF', 'dmgF', 0]].forEach(([el, k, d]) => { $(el).value = S[k]; $(el + 'V').textContent = (+S[k]).toFixed(d); });
-  { const bat = S.gmode === 'battle';
-    ['secRifles', 'secMode', 'bResetT', 'bNewWind'].forEach((id) => { const e = $(id); if (e) e.hidden = bat; });
+  { const bat = curTile() !== 'range';
     $('secScopesH').textContent = bat ? 'Прицел на автомат (АК, РПК, M4)' : 'Прицел';
     if (bat) { const cur = S.scopes.ak || 'iron'; chips($('mScopes'), [['iron', 'Мушка (открытый)']].concat(AUTO_SC.map((k) => [k, SCOPES[k].name])), cur, (id) => { ['ak', 'm4', 'rpk'].forEach((w) => { S.scopes[w] = id === 'iron' ? null : id; }); save(); renderMenu(); }); } }
   $('mSens').value = S.sens; $('mSensV').textContent = (+S.sens).toFixed(2);
@@ -2619,10 +2615,28 @@ $('mSens').addEventListener('input', (e) => { S.sens = +e.target.value; $('mSens
 function applyUiPrefs() { document.body.classList.toggle('nolabels', S.labels === false); }
 applyUiPrefs();
 function applyMode() { signs.forEach((s) => { s.visible = S.mode === 'train' && !HOOK.battle; }); if (S.mode !== 'train') $('toast').classList.remove('show'); }
+// плитки режимов: каждая открывает свою панель; общие блоки (прицел, погода) переезжают в открытую панель
+const TILES = { adv: 'pAdv', match: 'pMatch', camp: 'pCamp', custom: 'pCustom', range: 'pRange', set: 'pSet' };
+function curTile() { return TILES[S.mtile] ? S.mtile : 'adv'; }
+function showTile() {
+  const t = curTile();
+  document.querySelectorAll('#mTiles .mtile').forEach((b) => b.classList.toggle('on', b.dataset.p === t));
+  for (const k in TILES) { const e = $(TILES[k]); if (e) e.hidden = k !== t; }
+  const slot = document.querySelector('.pslot[data-slot="' + t + '"]'), home = $('shared');
+  [$('secScopes'), $('secWx')].forEach((e) => { if (e) (slot || home).appendChild(e); });
+}
+document.querySelectorAll('#mTiles .mtile').forEach((b) => b.addEventListener('click', () => { S.mtile = b.dataset.p; save(); renderMenu(); if (window.MATCHUI) window.MATCHUI.render(); $('menu').scrollTop = 0; }));
 function openMenu() {
   fireHeld = false;
   try { if (document.pointerLockElement) document.exitPointerLock(); } catch (e) { /* ignore */ }
-  renderMenu(); $('menu').hidden = false; $('hud').classList.add('off'); $('bStart').textContent = started && !(HOOK.battle && HOOK.over) && (S.gmode === 'battle') === !!HOOK.battle ? 'Продолжить' : 'В бой';
+  renderMenu(); $('menu').hidden = false; $('hud').classList.add('off');
+  $('bStart').hidden = !(started && !(HOOK.battle && HOOK.over) && (S.gmode === 'battle') === !!HOOK.battle);
+}
+// запуск «своего боя» и полигона из их панелей (карта другая — перезагрузка)
+function launchMode(gm) {
+  S.mplay = false; S.campaign = null; S.gmode = gm; save();
+  if (MAPM !== gm) { S.autostart = true; save(); location.reload(); return; }
+  startGame(true);
 }
 let started = false;
 function setRangeVisible(v) { targets.forEach((T) => { T.g.visible = v; }); signs.forEach((sg) => { sg.visible = v && S.mode === 'train'; }); }
@@ -2639,6 +2653,8 @@ function startGame(fresh) {
 }
 $('bStart').addEventListener('click', () => startGame(false));
 $('bRestart').addEventListener('click', () => startGame(true));
+$('bCustomGo').addEventListener('click', () => launchMode('battle'));
+$('bRangeGo').addEventListener('click', () => launchMode('range'));
 window.__back = () => { if (!$('card').hidden) $('card').hidden = true; else if ($('menu').hidden) openMenu(); else if (started) startGame(false); };
 $('bResetT').addEventListener('click', () => { targets.forEach((T) => { T.hits = []; T.score = 0; if (T.kind === 'ring') paintRing(T); else paintSteel(T); }); STATS.shots = STATS.hits = STATS.points = 0; updateStats(); });
 $('bNewWind').addEventListener('click', () => { newWind(); applyConditions(); });
@@ -2711,7 +2727,7 @@ window.SS = {
   curRifle, curTur, scopeOf, selectRifle, setAim, setStance, updateWeaponUI, setRangeVisible, openMenu, renderMenu, targetSeg, paintRing, paintSteel, inPoly, SIL,
   IS_TOUCH, getSimT: () => simT, reload, rifleHolder, report, updateStats,
   shadows: !!Q.sh, SUN_DIR, RSTANCE, rangeAt, marchTerrain, WIDX: (id) => RIFLES.findIndex((r) => r.id === id),
-  getRenderer: () => renderer, setArmsSide, MAPM, FORESTS, riverZ, gullyX, VIS, setVision, sun, hemi, WEATHER, jump, input, SW, REC, Q, elevRad, emit, PSY, DR, setLean, updateTurUI, curScope,
+  getRenderer: () => renderer, setArmsSide, curTile, showTile, MAPM, FORESTS, riverZ, gullyX, VIS, setVision, sun, hemi, WEATHER, jump, input, SW, REC, Q, elevRad, emit, PSY, DR, setLean, updateTurUI, curScope,
 };
 /* ---------------- старт ---------------- */
 applyConditions(); newWind(); applyWeatherVisuals(); applyMode();

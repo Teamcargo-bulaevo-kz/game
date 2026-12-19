@@ -120,20 +120,12 @@ function render() {
   } else {
     const i = activeIndex();
     note.textContent = i != null
-      ? 'Сейчас: миссия ' + (i + 1) + ' «' + MISSIONS[i].title + '». Чтобы играть свободный бой, измените режим, сценарий, сторону или расстановку ниже.'
+      ? 'Сейчас: миссия ' + (i + 1) + ' «' + MISSIONS[i].title + '». Выберите миссию, чтобы начать её заново или сыграть другую.'
       : 'Пройдено миссий: ' + p.done + ' из ' + MISSIONS.length + '. Выберите миссию.';
   }
 }
-// Выбор свободного режима/сценария/стороны/расстановки отключает режим кампании.
-document.addEventListener('click', (e) => {
-  const target = e.target;
-  if (target && typeof target.closest === 'function' &&
-      target.closest('#mGmode,#mScen,#mFoe,#mSide,#mMap') && activeIndex() != null) {
-    S.campaign = null; persistSettings(); render();
-  }
-}, true);
 window.CAMPAIGN = {
-  missions: MISSIONS,
+  missions: MISSIONS, launch,
   current() { const i = activeIndex(); return i == null ? null : MISSIONS[i]; },
   onEnd(win) {
     const i = activeIndex(); if (i == null) return;
