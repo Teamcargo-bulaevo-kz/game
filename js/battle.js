@@ -3467,11 +3467,11 @@ function matchLoadout() {
   RIFLES.forEach((r) => { TUR[r.id].mags = magDefault(r); TUR[r.id].ammo = r.mag; TUR[r.id].reserve = r.type === 'rocket' ? 0 : null; });
   SS.selectRifle(B.loadout[0]);
   M.load0 = B.loadout.slice(); B.artLeft = 0; updateArtBtn();
-  PL.kit = 0; PL.gren = 2; updateGrenBtn(); $('bGren').hidden = false;
+  PL.kit = 1; PL.gren = 2; updateGrenBtn(); updateMedBtn(); $('bGren').hidden = false;
   const c = arenaCenter(); P.yaw = faceYaw(c.x - P.x, c.z - P.z); P.pitch = 0;
   PL.protT = B.t + 4;
   document.body.classList.add('match');
-  ['bSquad', 'bMed', 'bArt', 'pts'].forEach((id) => { const e = $(id); if (e) e.hidden = true; });
+  ['bSquad', 'bArt', 'pts'].forEach((id) => { const e = $(id); if (e) e.hidden = true; }); $('bMed').hidden = false;
   MUI.kf.innerHTML = ''; MUI.pop.innerHTML = ''; MUI.dead.hidden = true; MUI.board.hidden = true; MUI.count.hidden = false; $('bArt').hidden = true;
   $('feed').innerHTML = '';
   const lv = M.cfg.level != null ? 'Уровень ' + (M.cfg.level + 1) + (M.cfg.title ? ' «' + M.cfg.title + '»' : '') + ' · ' : '';
@@ -3482,7 +3482,7 @@ function respawnPlayer() {
   P.x = p.x; P.z = p.z; P.yaw = faceYaw(c.x - p.x, c.z - p.z); P.pitch = 0; P.stance = 0; P.eye = 1.62; P.jy = 0; P.vy = 0; P.lean = 0;
   PL.alive = true; PL.hp = 100; PL.downed = false; PL.revives = 0; PL.protT = B.t + 3; PL.lastHit = -99;
   HOOK.dead = false; HOOK.speedMul = 1; HOOK.camRoll = 0; HOOK.camDY = 0; B.spect = false; B.deadT = 0; B.diedShown = false; B.dmgA = 0;
-  B.loadout = M.load0.slice();
+  B.loadout = M.load0.slice(); PL.kit = Math.max(PL.kit, 1); updateMedBtn();
   RIFLES.forEach((r) => { const t = TUR[r.id]; if (t.mags != null) t.mags = magDefault(r); t.ammo = r.mag; });
   PL.gren = 2; updateGrenBtn(); SS.selectRifle(B.loadout[0]); SS.setAim('hip'); SS.updateWeaponUI();
   M.pDeadT = null; M.specU = null; MUI.dead.hidden = true; MUI.board.hidden = true;

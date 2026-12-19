@@ -314,7 +314,7 @@ body.aiming #pts{opacity:.35}
 .rb span{font-size:8px}
 
 /* ===== Режим «Матчи» ===== */
-body.match #bTgt,body.match #bPoint,body.match #bSurr,body.match #bSquad,body.match #bMed,body.match #pts,body.match #sqPanel{display:none!important}
+body.match #bTgt,body.match #bPoint,body.match #bSurr,body.match #bSquad,body.match #pts,body.match #sqPanel{display:none!important}
 body.match #bbar{pointer-events:auto;cursor:pointer}
 body.match #bbar .vs{width:auto;height:auto;background:none;font:600 13px var(--f-mono);letter-spacing:0;color:var(--text);padding:0 6px;min-width:42px;text-align:center}
 body.match #obj b{font-weight:700}

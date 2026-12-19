@@ -225,8 +225,8 @@ RIFLES.push({ id: 'rpgs', name: 'РПГ-26 «Дым»', full: 'Одноразо�
 RIFLES.push({ id: 'm82', name: 'Миномёт 82 мм', full: 'Батальонный миномёт', org: 'RU', type: 'mortar', mounted: true, cal: 'осколочная мина 3,1 кг', mv: 211, bc: 1, g: 3100, sh: 0, mag: 1, cycle: 3, recoil: 0, sg: 0, scope: 'iron_ak', disp: 0, look: 'm82' });
 RIFLES.push({ id: 'kord', name: '«Корд» 12,7', full: 'Станковый крупнокалиберный пулемёт', org: 'RU', type: 'auto', mounted: true, cal: '12,7×108 · Б-32, 48 г', mv: 820, bc: 0.33, g: 48, sh: 0.1, mag: 150, rpm: 650, recoil: 0.18, sg: 1.8, scope: 'iron_kord', disp: 0.55, look: 'kord' });
 Object.assign(SCOPES, {
-  reddot: { id: 'reddot', name: 'Коллиматор', iron: true, dot: true, min: 1, max: 1, unit: 'thou', click: 0.5, maxW: 0, drumMax: 10, fov: 50 },
-  holosight: { id: 'holosight', name: 'Голографический', iron: true, dot: true, holo: true, min: 1, max: 1, unit: 'thou', click: 0.5, maxW: 0, drumMax: 10, fov: 44 },
+  reddot: { id: 'reddot', name: 'Коллиматор', iron: true, dot: true, min: 1, max: 1, unit: 'thou', click: 0.5, maxW: 0, drumMax: 10, fov: 46 },
+  holosight: { id: 'holosight', name: 'Голографический', iron: true, dot: true, holo: true, min: 1, max: 1, unit: 'thou', click: 0.5, maxW: 0, drumMax: 10, fov: 46 },
   acog: { id: 'acog', name: 'ACOG 4×', min: 4, max: 4, unit: 'thou', click: 0.5, maxW: 0, drumMax: 8, ret: 'acog' },
   lpvo: { id: 'lpvo', name: 'Оптика 2–6×', min: 2, max: 6, unit: 'thou', click: 0.5, maxW: 0, drumMax: 10, ret: 'lpvo' },
   posp:   { id: 'posp',   name: 'ПОСП 8×42', min: 8, max: 8, unit: 'thou', click: 0.5, maxW: 10, ret: 'pso' },
@@ -234,9 +234,9 @@ Object.assign(SCOPES, {
   iron_kord: { id: 'iron_kord', name: 'Прицел «Корда» 1–20', iron: true, min: 1, max: 1, unit: 'thou', click: 0.5, maxW: 0, drumMax: 20, fov: 26 },
   holo:    { id: 'holo',    name: 'Цифровой прицел 2–6×', min: 2, max: 6, unit: 'mrad', click: 0.1, maxE: 20, maxW: 5, ret: 'holo' },
   holo_rk: { id: 'holo_rk', name: 'Цифровой прицел 2–6×', min: 2, max: 6, unit: 'mrad', click: 0.1, maxE: 0, maxW: 0, ret: 'holo', rocket: true },
-  iron_ak:  { id: 'iron_ak',  name: 'Открытый прицел 1–10',  iron: true, min: 1, max: 1, unit: 'thou', click: 0.5, maxW: 0, drumMax: 10, fov: 28 },
-  iron_pkm: { id: 'iron_pkm', name: 'Открытый прицел 1–15',  iron: true, min: 1, max: 1, unit: 'thou', click: 0.5, maxW: 0, drumMax: 15, fov: 27 },
-  iron_m4:  { id: 'iron_m4',  name: 'Диоптр 1–6',            iron: true, min: 1, max: 1, unit: 'thou', click: 0.5, maxW: 0, drumMax: 6,  fov: 29 },
+  iron_ak:  { id: 'iron_ak',  name: 'Открытый прицел 1–10',  iron: true, min: 1, max: 1, unit: 'thou', click: 0.5, maxW: 0, drumMax: 10, fov: 44 },
+  iron_pkm: { id: 'iron_pkm', name: 'Открытый прицел 1–15',  iron: true, min: 1, max: 1, unit: 'thou', click: 0.5, maxW: 0, drumMax: 15, fov: 46 },
+  iron_m4:  { id: 'iron_m4',  name: 'Диоптр 1–6',            iron: true, min: 1, max: 1, unit: 'thou', click: 0.5, maxW: 0, drumMax: 6,  fov: 44 },
   pgo:      { id: 'pgo',      name: 'ПГО-7 2,7×', rocket: true, min: 2.7, max: 2.7, unit: 'thou', click: 0.5, maxW: 0, ret: 'pgo' },
 });
 const WEATHER = {
@@ -1086,6 +1086,8 @@ function buildRifle(look) {
   if (C.bip) { [-1, 1].forEach((s) => { const l = box(0.012, 0.22, 0.012, 0x1a1a1a, s * 0.03, -0.15, -0.5); l.rotation.z = s * 0.15; l.rotation.x = -0.3; }); }
   return g;
 }
+const TRIT = new THREE.MeshBasicMaterial({ color: 0x8dff6e });
+function tritDots(g, pts) { const q = new THREE.Group(); pts.forEach((p) => { const m = new THREE.Mesh(new THREE.SphereGeometry(0.0017, 6, 4), TRIT); m.position.set(p[0], p[1], p[2]); q.add(m); }); q.visible = false; g.add(q); g.userData.trit = q; }
 function buildIron(look) {
   const g = new THREE.Group();
   const { box, cyl, half, ext, grp } = vmKit(g);
@@ -1127,12 +1129,13 @@ function buildIron(look) {
     cyl(0.0028, 0.0028, 0.13, 0x6f6d66, 0, BY - 0.016, -0.735);                                    // шомпол
     const fs = -(L - 0.08);
     ext([[fs + 0.018, -0.045], [fs - 0.016, -0.045], [fs - 0.02, -0.072], [fs + 0.022, -0.072]], 0.03, MET);   // основание мушки
-    box(0.004, 0.03, 0.012, MET, -0.011, -0.031, fs); box(0.004, 0.03, 0.012, MET, 0.011, -0.031, fs); box(0.003, 0.022, 0.004, 0x0b0b0b, 0, -0.033, fs);
+    box(0.004, 0.03, 0.012, MET, -0.011, -0.031, fs); box(0.004, 0.03, 0.012, MET, 0.011, -0.031, fs); box(0.003, 0.022, 0.004, 0x0b0b0b, 0, -0.029, fs);
     cyl(0.0135, 0.0135, 0.07, MET, 0, BY, -(L - 0.035));                                           // ДТК
     for (const z of [-(L - 0.05), -(L - 0.025)]) box(0.0285, 0.006, 0.01, 0x070707, 0, BY, z);
     cyl(0.0055, 0.0055, 0.003, 0x030303, 0, BY, -L - 0.001);
     if (rp) [-1, 1].forEach((sd) => { const l = box(0.008, 0.21, 0.008, MD, sd * 0.016, BY - 0.02, -(L - 0.2)); l.rotation.x = -1.47; });
     g.userData.muzzle = new V3(0, BY, -L - 0.005);
+    g.userData.sight = { y: -0.018, rail: new V3(0, -0.026, -0.27), side: true }; tritDots(g, [[0, -0.0185, fs - 0.002], [-0.008, -0.016, -0.368], [0.008, -0.016, -0.368]]);
   } else if (look === 'pkm') {
     const L = 1.0, PO = 0x2a2a28;
     box(0.06, 0.07, 0.36, BLK, 0, -0.078, -0.3); box(0.058, 0.016, 0.34, 0x222322, 0, -0.036, -0.3);   // коробка, крышка ствольной коробки
@@ -1141,13 +1144,14 @@ function buildIron(look) {
     cyl(0.013, 0.013, L - 0.45, BLK, 0, -0.06, -0.45 - (L - 0.45) / 2);
     for (let i = 0; i < 6; i++) box(0.03, 0.004, 0.012, 0x101010, 0, -0.046, -0.52 - i * 0.05);
     box(0.03, 0.032, 0.05, DARK, 0, -0.045, -0.62); cyl(0.016, 0.016, 0.06, BLK, 0, -0.06, -L + 0.02);
-    box(0.026, 0.03, 0.03, BLK, 0, -0.03, -L + 0.06); box(0.003, 0.018, 0.004, 0x111111, 0, -0.012, -L + 0.06);
+    box(0.026, 0.03, 0.03, BLK, 0, -0.03, -L + 0.06); box(0.003, 0.018, 0.004, 0x111111, 0, -0.024, -L + 0.06);
     box(0.026, 0.014, 0.03, BLK, 0, -0.022, -0.24); box(0.0075, 0.009, 0.006, BLK, -0.0052, -0.011, -0.24); box(0.0075, 0.009, 0.006, BLK, 0.0052, -0.011, -0.24);
     const bx = box(0.09, 0.11, 0.12, 0x3d4a2c, 0.02, -0.15, -0.26), bl = box(0.02, 0.03, 0.1, 0xb08a40, -0.035, -0.09, -0.26); bl.rotation.z = 0.4;
     g.userData.mag = grp(0.02, -0.1, -0.26, [bx, bl]);
     const ch = box(0.012, 0.022, 0.04, 0x2a2a28, 0.036, -0.07, -0.34); g.userData.bolt = grp(0.036, -0.07, -0.34, [ch]);
     [-1, 1].forEach((sd) => { const l = box(0.01, 0.2, 0.01, BLK, sd * 0.02, -0.07, -0.78); l.rotation.x = -1.3; });
     g.userData.muzzle = new V3(0, -0.06, -L - 0.02);
+    g.userData.sight = { y: -0.015 }; tritDots(g, [[0, -0.0155, -L + 0.058], [-0.0075, -0.0085, -0.238], [0.0075, -0.0085, -0.238]]);
   } else if (look === 'm4') {
     // M4A1: плоский верх с планкой, раздельные верх/низ коробки, буферная трубка, дырчатый приклад
     const AL = 0x2e3030, PO = 0x26272a, MD = 0x1c1e1f, BY = -0.064;
@@ -1171,11 +1175,13 @@ function buildIron(look) {
     cyl(0.0085, 0.0085, 0.3, MD, 0, BY, -0.77);
     ext([[-0.648, -0.055], [-0.68, -0.055], [-0.68, -0.074], [-0.648, -0.074]], 0.03, MD);
     ext([[-0.652, -0.055], [-0.676, -0.055], [-0.668, -0.012], [-0.658, -0.012]], 0.014, MD);
-    box(0.004, 0.03, 0.01, MD, -0.01, -0.022, -0.663); box(0.004, 0.03, 0.01, MD, 0.01, -0.022, -0.663); box(0.003, 0.016, 0.004, 0x0d0d0d, 0, -0.02, -0.663);
+    box(0.004, 0.03, 0.01, MD, -0.01, -0.022, -0.663); box(0.004, 0.03, 0.01, MD, 0.01, -0.022, -0.663); box(0.003, 0.016, 0.004, 0x0d0d0d, 0, -0.024, -0.663);
     cyl(0.011, 0.011, 0.05, MD, 0, BY, -0.935); for (const a of [0, 1]) box(0.0225, 0.004, 0.026, 0x070707, 0, BY + (a ? 0.004 : -0.004), -0.94);
-    box(0.022, 0.022, 0.03, AL, 0, -0.03, -0.15);
-    const ring = new THREE.Mesh(vmTag(new THREE.TorusGeometry(0.0055, 0.002, 6, 18), MD), vmMat(MD)); ring.position.set(0, -0.016, -0.15); g.add(ring);
+    const bb = box(0.022, 0.022, 0.03, AL, 0, -0.03, -0.15);
+    const ring = new THREE.Mesh(vmTag(new THREE.TorusGeometry(0.0075, 0.0026, 6, 20), MD), vmMat(MD)); ring.position.set(0, -0.016, -0.15); g.add(ring);
+    g.userData.buis = grp(0, -0.03, -0.15, [bb, ring]);
     g.userData.muzzle = new V3(0, BY, -0.965);
+    g.userData.sight = { y: -0.016, rail: new V3(0, -0.039, -0.275) }; tritDots(g, [[0, -0.0165, -0.665]]);
   } else if (look === 'bot_rifle' || look === 'bot_mg' || look === 'bot_rk') {
     const AR = 0x5f656c, DK = 0x2c3036, JT = 0x1b1e22, mg = look === 'bot_mg', rk = look === 'bot_rk';
     box(0.13, 0.13, 0.42, AR, 0.05, -0.12, 0.08);                         // предплечье
@@ -1289,8 +1295,82 @@ const ARMS_AT = {
   rpg: { r: [0, -0.142, -0.028], rt: -0.28, gr: 0.018, l: [0, -0.07, -0.42], lr: 0.025 },
   sniper: { r: [0, -0.074, 0.037], rt: 0.12, gr: 0.012, l: [0, -0.031, -0.223], lr: 0.02, hs: 0.8 },
 };
-const HIP_S = new V3(0.16, -0.17, -0.32), HIP_I = new V3(0.14, -0.072, -0.1), HIP_R = new V3(0.17, -0.03, 0.05), ADS = new V3(0, 0, -0.1);
-const VMROT = { y: 0.18, z: -0.25, x: 0.035 };   // поворот оружия у бедра: виден бок ствольной коробки
+const HIP_S = new V3(0.16, -0.17, -0.32), HIP_I = new V3(0.125, -0.09, -0.08), HIP_R = new V3(0.17, -0.03, 0.05), ADS = new V3(0, 0, -0.1);
+const VMROT = { y: 0.035, z: -0.07, x: 0.02 };   // оружие у бедра почти параллельно линии взгляда
+// оптика на оружии: 3D-модели коллиматора, голографа, ACOG, оптики 2–6×, ПСО; axis — высота оптической оси над основанием
+const LENS = new THREE.MeshBasicMaterial({ color: 0x9fb0a0, transparent: true, opacity: 0.1, depthWrite: false, side: THREE.DoubleSide });
+const OPEN_MAT = {};
+function buildOptic(id, side) {
+  const g = new THREE.Group(); const { box, cyl } = vmKit(g); const BK = 0x2b2c2a, DK = 0x1d1f20;
+  const tube = (r, l, c, y, z) => { if (!OPEN_MAT[c]) { OPEN_MAT[c] = vmMat(c).clone(); OPEN_MAT[c].side = THREE.DoubleSide; }
+    const m = new THREE.Mesh(vmTag(new THREE.CylinderGeometry(r, r, l, 20, 1, true), c), OPEN_MAT[c]); m.rotation.x = Math.PI / 2; m.position.set(0, y, z); g.add(m); return m; };
+  const ring = (r, t, c, y, z) => { const m = new THREE.Mesh(vmTag(new THREE.TorusGeometry(r, t, 6, 22), c), vmMat(c)); m.position.set(0, y, z); g.add(m); return m; };
+  const lens = (r, y, z) => { const m = new THREE.Mesh(new THREE.CircleGeometry(r, 20), LENS); m.position.set(0, y, z); g.add(m); return m; };
+  let axis = 0.034;
+  if (side) {   // боковой кронштейн «ласточкин хвост» для АК: плита слева + мост над крышкой
+    box(0.006, 0.05, 0.09, DK, -0.03, -0.012, 0.01); box(0.058, 0.012, 0.07, DK, 0, 0.006, 0); box(0.012, 0.03, 0.02, DK, -0.03, -0.03, 0.04);
+  }
+  const b0 = side ? 0.012 : 0;
+  if (id === 'reddot') {
+    axis = 0.036;
+    box(0.03, 0.014, 0.05, DK, 0, b0 + 0.007, 0); box(0.022, 0.012, 0.03, BK, 0, b0 + 0.018, 0);
+    tube(0.021, 0.085, BK, b0 + axis, 0); ring(0.021, 0.0035, BK, b0 + axis, 0.042); ring(0.022, 0.004, BK, b0 + axis, -0.042);
+    box(0.012, 0.012, 0.02, BK, 0, b0 + axis + 0.026, -0.005); box(0.012, 0.012, 0.02, BK, 0.026, b0 + axis, -0.005);
+    lens(0.02, b0 + axis, -0.04);
+  } else if (id === 'holosight') {
+    axis = 0.034;
+    box(0.036, 0.02, 0.1, BK, 0, b0 + 0.01, 0.005); box(0.03, 0.012, 0.03, DK, 0, b0 + 0.026, 0.04);
+    box(0.054, 0.005, 0.064, BK, 0, b0 + 0.063, -0.016); box(0.005, 0.044, 0.064, BK, -0.0255, b0 + 0.042, -0.016); box(0.005, 0.044, 0.064, BK, 0.0255, b0 + 0.042, -0.016);
+    const gl = new THREE.Mesh(new THREE.PlaneGeometry(0.046, 0.04), LENS); gl.position.set(0, b0 + 0.041, -0.03); g.add(gl);
+  } else if (id === 'acog') {
+    axis = 0.04;
+    box(0.028, 0.02, 0.09, DK, 0, b0 + 0.01, 0);
+    cyl(0.021, 0.026, 0.15, BK, 0, b0 + axis, -0.005, 18); cyl(0.022, 0.022, 0.02, DK, 0, b0 + axis, 0.075, 18);
+    box(0.008, 0.008, 0.11, 0x3d5a2c, 0, b0 + axis + 0.026, -0.01); box(0.014, 0.012, 0.018, BK, 0.025, b0 + axis, 0);
+  } else if (id === 'lpvo') {
+    axis = 0.04;
+    box(0.026, 0.026, 0.02, DK, 0, b0 + 0.013, 0.05); box(0.026, 0.026, 0.02, DK, 0, b0 + 0.013, -0.06);
+    cyl(0.0135, 0.0135, 0.15, BK, 0, b0 + axis, -0.005); cyl(0.02, 0.016, 0.07, BK, 0, b0 + axis, 0.1); cyl(0.023, 0.016, 0.06, BK, 0, b0 + axis, -0.105);
+    cyl(0.011, 0.011, 0.02, DK, 0, b0 + axis + 0.02, -0.005).rotation.x = 0; box(0.022, 0.012, 0.012, DK, 0.018, b0 + axis, -0.005);
+  } else if (id === 'pso') {
+    axis = 0.05;
+    box(0.03, 0.03, 0.12, DK, 0, b0 + 0.016, 0);
+    cyl(0.015, 0.015, 0.21, BK, 0, b0 + axis, -0.01); cyl(0.02, 0.016, 0.04, BK, 0, b0 + axis, -0.13); cyl(0.019, 0.019, 0.05, 0x151515, 0, b0 + axis, 0.12);
+    cyl(0.012, 0.012, 0.024, DK, 0, b0 + axis + 0.02, -0.02).rotation.x = 0; const t2 = cyl(0.012, 0.012, 0.024, DK, -0.02, b0 + axis, -0.02); t2.rotation.set(0, 0, Math.PI / 2);
+  }
+  g.userData.axis = b0 + axis; return g;
+}
+// включить нужную оптику на модели и пересчитать линию прицеливания
+function opticSync() {
+  const mdl = rifleHolder.children[0]; if (!mdl) return; const U = mdl.userData, rf = curRifle(), sc = curScope();
+  if (!U.sight) { U.sightY = null; updateOpticBtn(); return; }
+  if (!U.gun) U.gun = mdl;
+  if (!U.optics) U.optics = {};
+  const want = U.sight.rail && rf.type === 'auto' && AUTO_SC.indexOf(sc.id) >= 0 ? sc.id : null;
+  if (want && !U.optics[want]) { const q = buildOptic(want, U.sight.side); q.position.copy(U.sight.rail); U.gun.add(q); U.optics[want] = q; }
+  for (const k in U.optics) U.optics[k].visible = k === want;
+  if (U.gun.userData.buis) U.gun.userData.buis.visible = !want;
+  U.sightY = want ? U.sight.rail.y + U.optics[want].userData.axis : U.sight.y;
+  U.dotZ = want ? 0.05 : 0; U.want = want;
+  updateOpticBtn();
+}
+// смена прицела прямо в бою: мушка → коллиматор → голограф → ACOG → 2–6× → ПСО → мушка
+const OPT_CAN = ['ak', 'm4', 'rpk'], OPT_SHORT = { iron: 'МУШКА', reddot: 'КОЛЛИМ.', holosight: 'ГОЛОГР.', acog: 'ACOG 4×', lpvo: '2–6×', pso: 'ПСО 4×' };
+function updateOpticBtn() {
+  const b = $('bOptic'); if (!b) return; const rf = curRifle(), ok = OPT_CAN.indexOf(rf.id) >= 0;
+  b.hidden = !ok; if (!ok) return; const cur = AUTO_SC.indexOf(S.scopes[rf.id]) >= 0 ? S.scopes[rf.id] : 'iron';
+  $('opticTxt').textContent = OPT_SHORT[cur];
+}
+function cycleOptic() {
+  const rf = curRifle(); if (OPT_CAN.indexOf(rf.id) < 0 || HOOK.dead) return;
+  const list = ['iron'].concat(AUTO_SC), cur = AUTO_SC.indexOf(S.scopes[rf.id]) >= 0 ? S.scopes[rf.id] : 'iron', next = list[(list.indexOf(cur) + 1) % list.length];
+  startAction('optic', 1.1, () => {
+    S.scopes[rf.id] = next === 'iron' ? null : next; const st = curTur(); st.zoom = null; st.drum = 1; st.e = 0; st.w = 0; save();
+    opticSync(); updateAimUI(); updateWeaponUI(); sfx('click', 0.8); sfx('magIn', 0.25, 0.05);
+    if (HOOK.toast) HOOK.toast(next === 'iron' ? 'Оптика снята — открытый прицел (мушка)' : 'Установлен прицел: ' + SCOPES[next].name);
+  }, 0.55);
+}
+const vm3d = () => { const c = rifleHolder.children[0]; return !!(c && c.userData.sightY != null); };
 const rifleModels = {};
 function showRifleModel() {
   while (rifleHolder.children.length) rifleHolder.remove(rifleHolder.children[0]);
@@ -1306,7 +1386,7 @@ function showRifleModel() {
       w.updateMatrixWorld(true); const lp = new V3(...at.l).multiplyScalar(1), rp = new V3(...at.r), v = new V3();
       if (U.mag) { U.magRest = U.mag.position.clone(); U.mag.getWorldPosition(v); U.magGrab = v.clone().add(new V3(0, -0.06, -0.01).multiplyScalar(m.scale.x)).sub(lp); }
       if (U.bolt) { U.boltRest = U.bolt.position.clone(); U.bolt.getWorldPosition(v); U.boltGrabL = v.clone().sub(lp).add(new V3(0.012, 0.012, 0)); U.boltGrabR = v.clone().sub(rp).add(new V3(0.01, -0.01, 0.01)); }
-      U.scale = m.scale.x;
+      U.scale = m.scale.x; U.sight = m.userData.sight; U.gun = m; U.trit = m.userData.trit;
       m = w;
     }
     rifleModels[rf.look] = m;
@@ -1315,6 +1395,7 @@ function showRifleModel() {
   rifleHolder.add(mdl);
   flash.position.copy(mdl.userData.muzzle); flash.scale.set(0.25, 0.25, 1);
   rifleHolder.add(flash);
+  opticSync();
 }
 
 /* ---------------- эффекты: трассеры, пыль, искры ---------------- */
@@ -1530,13 +1611,13 @@ function updateIR() {
   const on = LASER.on && VIS.mode === 'nvg' && !HOOK.dead && started && !rf.mounted && rf.type !== 'mortar';
   IRL.intensity = lerp(IRL.intensity, on ? ((WEATHER[S.weather] || {}).dark ? 1.7 : 1.2) : 0, 0.25);
 }
-function toggleLaser() { LASER.on = !LASER.on; $('bLaser').classList.toggle('on', LASER.on); if (HOOK.toast) HOOK.toast(LASER.on ? 'Лазер и ИК-фонарь включены (фонарь виден в ПНВ)' : 'Лазер и ИК-фонарь выключены'); }
+function toggleLaser() { LASER.on = !LASER.on; $('bLaser').classList.toggle('on', LASER.on); if (HOOK.toast) HOOK.toast(LASER.on ? 'Лазер, ИК-фонарь и подсветка прицела включены' : 'Лазер, ИК-фонарь и подсветка прицела выключены'); }
 HOOK.laserOn = () => LASER.on && !HOOK.dead;
 const _ld = new V3(), _lo = new V3(), _lr = new V3(), _lu = new V3();
 function updateLaserBeam() {
   if (!LASER.line) initLaser();
   const rf = curRifle();
-  const vis = LASER.on && !HOOK.dead && started && (AIM.mode === 'hip' || (AIM.mode === 'scope' && curScope().iron)) && !rf.mounted && rf.type !== 'mortar';
+  const vis = !!(LASER.on && !HOOK.dead && started && (AIM.mode === 'hip' || (AIM.mode === 'scope' && curScope().iron)) && !rf.mounted && rf.type !== 'mortar');
   LASER.line.visible = LASER.dot.visible = vis; if (!vis) return;
   const q = camera.quaternion, p = camera.position;
   _ld.set(0, 0, -1).applyQuaternion(q); _lr.set(1, 0, 0).applyQuaternion(q); _lu.set(0, 1, 0).applyQuaternion(q);
@@ -1597,13 +1678,13 @@ function fovFor(mode) {
 function setAim(mode) {
   if (AIM.mode === mode) mode = 'hip';
   if (mode === 'scope' && curRifle().type === 'mortar') mode = 'hip';
-  AIM.mode = mode;
+  AIM.mode = mode; opticSync();
   const sc = curScope();
   if (mode === 'scope') { const st = curTur(); AIM.zoom = st.zoom || sc.min; }
   $('bScope').classList.toggle('on', mode === 'scope'); $('bScopeL').classList.toggle('on', mode === 'scope');
   $('bBino').classList.toggle('on', mode === 'bino');
   document.body.classList.toggle('aiming', mode !== 'hip');
-  rifleHolder.visible = mode === 'hip' || (mode === 'scope' && sc.iron);
+  rifleHolder.visible = mode === 'hip' || (mode === 'scope' && !!sc.iron);
   if (sc.thermal && mode === 'scope') { VIS.prev = VIS.mode; setVision('thermal'); }
   else if (VIS.prev != null && mode !== 'scope') { setVision(VIS.prev); VIS.prev = null; }
   updateAimUI();
@@ -2122,6 +2203,7 @@ function throwG() { if (HOOK.grenade && (!HOOK.grenReady || HOOK.grenReady())) s
 tapButton($('bVision'), () => setVision(VIS.mode === 'off' ? 'nvg' : VIS.mode === 'nvg' ? 'thermal' : 'off'));
 tapButton($('bSquad'), () => { if (HOOK.squadMenu) HOOK.squadMenu(); });
 tapButton($('bMed'), () => { if (HOOK.medkit) HOOK.medkit(); });
+tapButton($('bOptic'), cycleOptic);
 tapButton($('bUse'), () => { if (HOOK.use) HOOK.use(); });
 tapButton($('weapon'), toggleWeaponList);
 tapButton($('bMore'), () => { $('morePanel').hidden = !$('morePanel').hidden; });
@@ -2158,6 +2240,7 @@ window.addEventListener('keydown', (e) => {
   else if (k === 'KeyO') setLean(-1);
   else if (k === 'KeyP') setLean(1);
   else if (k === 'KeyK') throwG();
+  else if (k === 'KeyO') cycleOptic();
   else if (k === 'KeyN') setVision(VIS.mode === 'off' ? 'nvg' : VIS.mode === 'nvg' ? 'thermal' : 'off');
   else if (k === 'KeyH' && HOOK.medkit) HOOK.medkit();
   else if (k === 'KeyT' && HOOK.squadMenu) HOOK.squadMenu();
@@ -2208,7 +2291,7 @@ function updatePlayer(dt) {
     const t = AC.currentTime, k = P.sprint ? 1.4 : P.stance ? 0.5 : 1;
     if (P.robot) { noiseHit(t, 0.09, 'lowpass', 260, 0.35 * k); tone(t + 0.01, 1900 + Math.random() * 400, 0.05, 0.05 * k, 'triangle'); tone(t, 900, 0.06, 0.04 * k, 'square', 600); }
     else if (P.stance === 2) sfx('rustle', 0.35);
-    else { sfx('step' + ((Math.random() * 6) | 0), 0.5 * k); if (P.sprint || Math.random() < 0.35) sfx('gear' + ((Math.random() * 4) | 0), 0.35 * k, 0.02); }
+    else { sfx('step' + ((Math.random() * 6) | 0), 0.75 * k); if (P.sprint || Math.random() < 0.3) sfx('gear' + ((Math.random() * 4) | 0), 0.4 * k, 0.03); }
   }
 }
 function updateSway(dt) {
@@ -2301,7 +2384,7 @@ function startAction(kind, dur, fn, at) {
   if (VM.act || HOOK.dead || reloadT > 0) return false;
   if (AIM.mode !== 'hip') setAim('hip');
   VM.act = { k: kind, t: 0, dur, fn, at: at == null ? 0.95 : at, fired: false };
-  if (kind === 'bandage') sfx('rip', 0.7); else if (kind === 'throw') sfx('pin', 0.7);
+  if (kind === 'bandage') sfx('rip', 0.7); else if (kind === 'throw') sfx('pin', 0.7); else if (kind === 'optic') sfx('rustle', 0.5);
   return true;
 }
 function vmActHands(dt, actK) {
@@ -2312,6 +2395,7 @@ function vmActHands(dt, actK) {
   a.t += dt; const u = a.t / a.dur;
   if (!a.fired && u >= a.at) { a.fired = true; try { if (a.fn) a.fn(); } catch (e) { /* ignore */ } if (a.k === 'bandage') sfx('rip', 0.55); }
   if (u >= 1) { VM.act = null; AH.visible = false; return; }
+  if (a.k === 'optic') { AH.visible = false; return; }
   AH.visible = true; const L = AH.userData.L, R = AH.userData.R, up = (1 - actK) * 0.3, w = a.t * 8;
   if (a.k === 'bandage') {
     L.visible = true; AH.userData.roll.visible = true; AH.userData.gren.visible = false; AH.userData.strip.visible = true;
@@ -2353,12 +2437,26 @@ function sfxFill(name, d, sr) {
   else if (name === 'rocketIn') { scrape(0, 0.12, 0.5, 0.25); thump(0.12, 160, 0.9, 0.04); clank(0.12, 900, 0.5, 0.03); }
   else if (name === 'mech') { clank(0, 1900, 0.5, 0.012); clank(0.035, 1300, 0.6, 0.016); thump(0.035, 160, 0.3, 0.015); }
   else if (name.startsWith('shell')) { const v = +name.slice(5); clank(0, 4100 + v * 420, 0.5, 0.03); clank(0.08 + v * 0.02, 4600 - v * 200, 0.3, 0.02); clank(0.15 + v * 0.03, 3900, 0.15, 0.015); }
-  else if (name.startsWith('step')) { const v = +name.slice(4); scrape(0, 0.08, 0.9, v % 2 ? 0.18 : 0.12); thump(0, 70 + v * 9, 0.5, 0.025); scrape(0.02, 0.06, 0.35, 0.6); }
-  else if (name.startsWith('gear')) { const v = +name.slice(4); clank(0, 2600 + v * 330, 0.12, 0.02); clank(0.03 + v * 0.01, 3300 - v * 200, 0.08, 0.015); scrape(0, 0.06, 0.15, 0.3); }
+  else if (name.startsWith('step')) {
+    // шаг по земле/траве: глухой удар пятки (сильно отфильтрованный шум) + хруст перекатом на носок + шелест травы
+    const v = +name.slice(4), i0 = 0; let l1 = 0, l2 = 0;
+    const heel = 0.022 + (v % 3) * 0.004, roll = 0.055 + (v % 2) * 0.02;
+    for (let i = 0; i < d.length; i++) { const t = i / sr; let o = 0;
+      // пятка: шум через два однополюсных ФНЧ (~250 Гц)
+      l1 += (R() - l1) * 0.06; l2 += (l1 - l2) * 0.06; if (t < 0.09) o += l2 * 7 * Math.exp(-t / heel) * Math.min(1, t / 0.003);
+      // шелест травы: высокочастотный шум, мягкая огибающая
+      if (t < 0.2) { const e = Math.sin(Math.PI * Math.min(1, t / 0.2)); o += (R() - l1) * 0.05 * e * (v % 2 ? 1 : 0.6); }
+      d[i] += o; }
+    // хруст: короткие зёрна шума (земля, мелкие камни, сухая трава)
+    const ng = 26 + v * 3; for (let k = 0; k < ng; k++) { const tk = (k < 6 ? R() * 0.5 + 0.5 : 1) * (k < 6 ? 0.02 : roll * (0.35 + Math.abs(R()) * 1.3)), gi = Math.floor(tk * sr), len = Math.floor(sr * (0.0008 + Math.abs(R()) * 0.0025)), amp = (0.25 + Math.abs(R()) * 0.55) * Math.exp(-tk / 0.12);
+      let p = 0; for (let j = 0; j < len && gi + j < d.length; j++) { const n = R(); d[gi + j] += (n - p) * amp * (1 - j / len); p = n * 0.6; } }
+  }
+  else if (name.startsWith('gear')) { const v = +name.slice(4); scrape(0, 0.12 + v * 0.02, 0.22, 0.25); scrape(0.04, 0.08, 0.12, 0.5);
+    if (v === 3) { let p = 0; const i0 = Math.floor(0.05 * sr); for (let i = 0; i < sr * 0.03; i++) { const n = R(); d[i0 + i] += (n - p) * 0.05 * Math.exp(-i / (sr * 0.006)); p = n * 0.3; } } }
 }
 function sfx(name, gain, delay) {
   if (!AC || !S.sound) return;
-  if (!SFXB[name]) { const len = { rustle: 0.45, rip: 0.5, pouch: 0.3, whoosh: 0.3, magDrop: 0.4, shell0: 0.4, shell1: 0.4, shell2: 0.4 }[name] || 0.25; SFXB[name] = mkBuf(len, (d, sr) => sfxFill(name, d, sr)); }
+  if (!SFXB[name]) { const len = { rustle: 0.45, rip: 0.5, pouch: 0.3, whoosh: 0.3, magDrop: 0.4, step0: 0.3, step1: 0.3, step2: 0.3, step3: 0.3, step4: 0.3, step5: 0.3, shell0: 0.4, shell1: 0.4, shell2: 0.4 }[name] || 0.25; SFXB[name] = mkBuf(len, (d, sr) => sfxFill(name, d, sr)); }
   playBuf(SFXB[name], AC.currentTime + (delay || 0), (gain == null ? 0.7 : gain) * 0.9, 0.94 + Math.random() * 0.12, null, 0.12);
 }
 function applyCamera(dt) {
@@ -2402,15 +2500,17 @@ function applyCamera(dt) {
   // действие (бинт, граната): оружие уходит вниз
   let actK = 0;
   if (VM.act) { const a = VM.act, u = a.t / a.dur; actK = clamp(Math.min(u / 0.18, (1 - u) / 0.18), 0, 1); actK = actK * actK * (3 - 2 * actK); }
+  const aOpt = VM.act && VM.act.k === 'optic' ? actK : 0; if (aOpt) actK = 0;
   const bx = Math.sin(P.bob) * 0.014 * mv, by = -Math.abs(Math.cos(P.bob)) * 0.012 * mv;
+  const ax = U.sightY != null && sc.iron ? 0 : ADS.x, ay = U.sightY != null && sc.iron ? -U.sightY : ADS.y, az = U.sightY != null && sc.iron ? -0.07 + (U.dotZ || 0) : ADS.z;
   rifleHolder.position.set(
-    lerp(hip.x, ADS.x, k) + bx - VM.lx * 0.25 + Math.sin(P.bob * 0.5) * 0.03 * crawl + VM.spr * 0.02,
-    lerp(hip.y, ADS.y, k) + by - VM.ly * 0.2 - VM.spr * 0.05 - landDip * 0.25 - VM.stT * 0.045 - dr * 0.28 - actK * 0.32 - crawl * 0.06 + (prone ? 0.01 * (1 - k) : 0),
-    lerp(hip.z, ADS.z, k) + REC.k * (k > 0.5 ? 0.25 : 0.6) + VM.spr * 0.03);
+    lerp(hip.x, ax, k) - aOpt * 0.06 + bx - VM.lx * 0.25 + Math.sin(P.bob * 0.5) * 0.03 * crawl + VM.spr * 0.02,
+    lerp(hip.y, ay, k) + aOpt * 0.03 + by - VM.ly * 0.2 - VM.spr * 0.05 - landDip * 0.25 - VM.stT * 0.045 - dr * 0.28 - actK * 0.32 - crawl * 0.06 + (prone ? 0.01 * (1 - k) : 0),
+    lerp(hip.z, az, k) + REC.k * (k > 0.5 ? 0.25 : 0.6) + VM.spr * 0.03);
   rifleHolder.rotation.set(
     VMROT.x * vr + REC.k * (k > 0.5 ? 0.6 : 2) - VM.spr * 0.45 + VM.ly * 0.9 - dr * 0.9 - actK * 0.5 - crawl * 0.35 + VM.stT * VM.stD * 0.08,
-    VM.spr * 0.75 - VM.lx * 0.9 + crawl * 0.5 * Math.sin(P.bob * 0.5) + VMROT.y * vr,
-    Math.sin(P.bob) * 0.02 * mv - VM.lx * 0.6 + VM.stT * 0.12 + crawl * 0.25 + VMROT.z * vr);
+    VM.spr * 0.75 + aOpt * 0.35 - VM.lx * 0.9 + crawl * 0.5 * Math.sin(P.bob * 0.5) + VMROT.y * vr,
+    Math.sin(P.bob) * 0.02 * mv - aOpt * 0.7 - VM.lx * 0.6 + VM.stT * 0.12 + crawl * 0.25 + VMROT.z * vr);
   // перезарядка и затвор: кисти, магазин и рукоятка двигаются по ключам
   const Lr = U.L, Rr = U.R, sc2 = U.scale || 1;
   if (Lr) Lr.position.set(0, 0, 0); if (Rr) Rr.position.set(0, 0, 0);
@@ -2431,7 +2531,8 @@ function applyCamera(dt) {
     if (!VM.bc) { VM.bc = 1; } if (VM.bc === 1 && bolt > 0.3) { VM.bc = 2; sfx('boltBack', 0.6); } if (VM.bc === 2 && bolt > 0.55) { VM.bc = 3; sfx('boltFwd', 0.65); }
   } else VM.bc = 0;
   vmActHands(dt, actK);
-  if (AIM.mode === 'scope' && sc.iron && !sc.dot) rifleHolder.visible = AIM.blend < 0.8;
+  if (U.trit) U.trit.visible = LASER.on && !U.want;
+  if (AIM.mode === 'scope' && sc.iron && !sc.dot && U.sightY == null) rifleHolder.visible = AIM.blend < 0.8;
 }
 
 /* ---------------- окружение ---------------- */
@@ -2563,7 +2664,8 @@ function label(cx, cy, k, x, y, t, size) { o.font = (size || 10) * OVD + 'px san
 
 function drawReticle(type, cx, cy, k, R) {
   const lw = 1.2 * OVD;
-  o.lineWidth = lw; o.strokeStyle = 'rgba(8,8,8,.95)'; o.fillStyle = 'rgba(8,8,8,.95)'; o.textAlign = 'center'; o.textBaseline = 'middle';
+  o.lineWidth = lw; o.strokeStyle = o.fillStyle = LASER.on ? 'rgba(255,58,36,.95)' : 'rgba(8,8,8,.95)'; o.textAlign = 'center'; o.textBaseline = 'middle';
+  if (LASER.on) { o.shadowColor = 'rgba(255,40,20,.85)'; o.shadowBlur = 4 * OVD; }
   const E = R / k + 5;  // до края поля зрения, мрад
   if (type === 'mildot' || type === 'lpvo') {
     line(cx, cy, k, -E, 0, E, 0); line(cx, cy, k, 0, -E, 0, E);
@@ -2634,7 +2736,7 @@ function drawReticle(type, cx, cy, k, R) {
 }
 function drawPGO(cx, cy, k) {
   const t = UNIT.thou / 0.001;
-  o.strokeStyle = 'rgba(12,12,12,.95)'; o.fillStyle = 'rgba(12,12,12,.95)'; o.lineWidth = 1.3 * OVD; o.textAlign = 'center'; o.textBaseline = 'middle';
+  o.strokeStyle = o.fillStyle = LASER.on ? 'rgba(255,58,36,.95)' : 'rgba(12,12,12,.95)'; o.lineWidth = 1.3 * OVD; if (LASER.on) { o.shadowColor = 'rgba(255,40,20,.85)'; o.shadowBlur = 4 * OVD; } o.textAlign = 'center'; o.textBaseline = 'middle';
   const el = HOOK.rocketElev || (() => 0);
   line(cx, cy, k, 0, -6 * t, 0, el(500) * 1000 + 3 * t);
   for (let D = 100; D <= 500; D += 100) {
@@ -2701,6 +2803,16 @@ function drawCollimator(W, H) {
   }
   o.restore();
 }
+// марка коллиматора поверх 3D-корпуса прицела
+function drawDot(W, H) {
+  const a = clamp((AIM.blend - 0.5) / 0.5, 0, 1); if (a < 0.02) return;
+  const sc = curScope(), holo = !!sc.holo, night = !!(WEATHER[S.weather] && WEATHER[S.weather].night);
+  const px = W / 2 + SW.x * 0.06 * OVD, py = H / 2 - REC.k * 200 * OVD + SW.y * 0.06 * OVD;
+  o.save(); o.globalAlpha = a; o.shadowColor = 'rgba(255,40,28,.95)'; o.shadowBlur = (night ? 12 : 6) * OVD; o.fillStyle = 'rgba(255,48,32,.97)'; o.strokeStyle = 'rgba(255,48,32,.9)';
+  o.beginPath(); o.arc(px, py, (holo ? 1.8 : 2.8) * OVD, 0, TAU); o.fill();
+  if (holo) { const rr = H * 0.07; o.lineWidth = 1.6 * OVD; o.beginPath(); o.arc(px, py, rr, 0, TAU); o.stroke(); [[0, -1], [0, 1], [-1, 0], [1, 0]].forEach(([x, y]) => { o.beginPath(); o.moveTo(px + x * rr, py + y * rr); o.lineTo(px + x * (rr + H * 0.022), py + y * (rr + H * 0.022)); o.stroke(); }); }
+  o.restore();
+}
 // открытый прицел: размытый целик крупным планом и чёткая мушка с намушником
 function drawIronSights(W, H) {
   const a = clamp((AIM.blend - 0.35) / 0.65, 0, 1); if (a < 0.02) return;
@@ -2741,8 +2853,9 @@ function drawOverlay() {
   o.clearRect(0, 0, W, H);
   const k = mrPx();
   const isc = curScope();
-  if (AIM.mode === 'scope' && isc.iron && isc.dot) drawCollimator(W, H);
-  else if (AIM.mode === 'scope' && isc.iron) drawIronSights(W, H);
+  const v3 = vm3d();
+  if (AIM.mode === 'scope' && isc.iron && isc.dot) { if (v3) drawDot(W, H); else drawCollimator(W, H); }
+  else if (AIM.mode === 'scope' && isc.iron && !v3) drawIronSights(W, H);
   if (AIM.mode === 'scope' && isc.iron) {
     // открытый прицел: только лёгкое затемнение краёв
     const vg = o.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.35, W / 2, H / 2, Math.max(W, H) * 0.7);
@@ -3041,7 +3154,7 @@ window.SS = {
   curRifle, curTur, scopeOf, selectRifle, setAim, setStance, updateWeaponUI, setRangeVisible, openMenu, renderMenu, targetSeg, paintRing, paintSteel, inPoly, SIL,
   IS_TOUCH, getSimT: () => simT, reload, rifleHolder, report, updateStats,
   shadows: !!Q.sh, SUN_DIR, RSTANCE, rangeAt, marchTerrain, WIDX: (id) => RIFLES.findIndex((r) => r.id === id),
-  getRenderer: () => renderer, matPatch, startAction, sfx, VM, dbgReload: (u) => { reloadT = reloadDur * (1 - u); }, dbgAct: (u) => { if (VM.act) VM.act.t = VM.act.dur * u; }, HIP_I, HIP_S, HIP_R, VMROT, setArmsSide, curTile, showTile, MAPM, FORESTS, riverZ, gullyX, VIS, setVision, sun, hemi, WEATHER, jump, input, SW, REC, Q, elevRad, emit, PSY, DR, setLean, updateTurUI, curScope,
+  getRenderer: () => renderer, matPatch, opticSync, cycleOptic, toggleLaser, LASER, startAction, sfx, VM, dbgReload: (u) => { reloadT = reloadDur * (1 - u); }, dbgAct: (u) => { if (VM.act) VM.act.t = VM.act.dur * u; }, HIP_I, HIP_S, HIP_R, VMROT, setArmsSide, curTile, showTile, MAPM, FORESTS, riverZ, gullyX, VIS, setVision, sun, hemi, WEATHER, jump, input, SW, REC, Q, elevRad, emit, PSY, DR, setLean, updateTurUI, curScope,
 };
 /* ---------------- старт ---------------- */
 applyConditions(); newWind(); applyWeatherVisuals(); applyMode();
