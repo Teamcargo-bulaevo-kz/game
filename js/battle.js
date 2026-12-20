@@ -449,6 +449,16 @@ function solidPush() {
   if (MILLB) MILLB.rotation.z += 0.004;
 }
 
+// бойцы ИИ тоже не проходят сквозь дома и стены (кроме площадки мельницы)
+function unitSolidPush(p, r) {
+  for (const s of SOLID) {
+    if (s.elev) continue;
+    const dx = p.x - s.c.x, dz = p.z - s.c.z, R = s.hx + s.hz + r; if (dx > R || dx < -R || dz > R || dz < -R) continue;
+    const lx = dx * s.u.x + dz * s.u.z, lz = dx * s.n.x + dz * s.n.z, px = s.hx + r - Math.abs(lx), pz = s.hz + r - Math.abs(lz);
+    if (px <= 0 || pz <= 0) continue;
+    if (px < pz) { const k = px * Math.sign(lx || 1); p.x += s.u.x * k; p.z += s.u.z * k; } else { const k = pz * Math.sign(lz || 1); p.x += s.n.x * k; p.z += s.n.z * k; }
+  }
+}
 function segBox(bx, p0, p1) {
   const ox = p0.x - bx.c.x, oz = p0.z - bx.c.z, oy = p0.y - bx.c.y;
   const dx = p1.x - p0.x, dy = p1.y - p0.y, dz = p1.z - p0.z;
@@ -2142,6 +2152,7 @@ function moveUnit(u, dt, speed) {
   u.cs = lerp(u.cs || 0, speed * wade, Math.min(1, dt * 3.5));
   u.vel.set(d.x * u.cs, 0, d.z * u.cs);
   u.pos.x += u.vel.x * dt; u.pos.z += u.vel.z * dt;
+  unitSolidPush(u.pos, 0.3);
   const cy = climbY(u.pos.x, u.pos.z);
   u.pos.y = terrainH(u.pos.x, u.pos.z) + cy * (isBot(u) ? 1.25 : 1);
   u.yaw += angDiff(faceYaw(d.x, d.z), u.yaw) * Math.min(1, dt * 6);
@@ -2346,7 +2357,7 @@ function updateHuman(u, dt) {
     const tv = t.veh || (t.isPlayer && B.veh ? B.veh.v : null);
     if (tv && tv.K.mass > 10000 && D > 40 && B.t > (u.flankT || 0) && vehFaceFrom(tv, u.pos) === 'f' && tv.hp > tv.K.hp * 0.35 && Math.random() < 0.75) {
       u.flankT = B.t + rnd(25, 35);
-      const sd = Math.sign((u.pos.x - tv.pos.x) * Math.cos(tv.yaw) - (u.pos.z - tv.pos.z) * Math.sin(tv.yaw)) || 1, c = Math.cos(tv.yaw), sn = Math.sin(tv.yaw), r = Math.min(70, Math.max(35, D * 0.6));
+      const sd = Math.sign((u.pos.x - tv.pos.x) * Math.cos(tv.yaw) - (u.pos.z - tv.pos.z) * Math.sin(tv.yaw)) || 1, c = Math.cos(tv.yaw), sn = Math.sin(tv.yaw), r = Math.min(90, Math.max(45, D * 0.75));
       const p = new V3(tv.pos.x + sd * r * c + 15 * sn, 0, tv.pos.z - sd * r * sn + 15 * c);
       const sp = nearCover({ pos: p, team: u.team, alive: true }, 20);
       if (sp) sendTo(u, sp, 0, null, true); else sendTo(u, null, 0, p, true);
@@ -4597,7 +4608,7 @@ const VK = {
   btr: { name: 'БТР-80', short: 'БТР-80', hp: 1000, mass: 13600, kw: 191, G: [4, 8, 12.5, 17, 22], f0: 4.5, brake: 6, crr: 0.035, cda: 6.5, rev: 4.5,
     L: 2.9, steer: 0.42, steerV: 7, steerR: 1.5, yawK: 4, grip: 0.72, len: 7.65, wid: 2.9, wr: 0.56, swim: true, pitchK: 0.008, rollK: 0.011, eng: 'r',
     arm: { f: 13000, s: 5500, r: 4500, t: 4000, tur: 5500 }, rpg: { f: 0.65, s: 1.0, r: 1.3, t: 1.15, tur: 0.9 }, blast: 0.05, nearK: 0.5, grenK: 0.1,
-    seats: { drive: [-0.55, 0.95, -2.7], gun: [0, 1.3, -0.9], pass: [0, 0.95, 0.9] }, cap: 7,
+    seats: { drive: [-0.55, 0.95, -2.7], gun: [0, 1.3, -0.9], pass: [0, 0.95, 0.9] }, cap: 7, smk: 6,
     camD: 11.5, camH: 4.2, respawn: 120, wpn: ['kpvt', 'pkt'], trav: 1.5, elev: [-0.07, 0.95], sight: [-0.3, 0.42, -0.1], turY: 2.0, turZ: -0.9,
     boxes: [[[-1.45, 0.47, -3.85], [1.45, 2.02, 3.8]], [[-0.72, 2.0, -1.62], [0.72, 2.45, -0.18]]], doorZ: [0.07],
     wheels: [-2.05, -0.7, 0.83, 2.18].flatMap((z, i) => [[-1.3, z, i === 0 ? 1 : i === 1 ? 0.62 : 0], [1.3, z, i === 0 ? 1 : i === 1 ? 0.62 : 0]]) },
@@ -4712,7 +4723,7 @@ function vehMake(kind, team, pos, yaw) {
   const v = { kind, K, team, pos: pos.clone(), yaw, pitch: 0, roll: 0, sp: 0, vl: 0, yr: 0, steer: 0, gear: 1, rpm: 0.15, shiftT: 0, revT: 0, aL: 0, hp: K.hp, alive: true,
     g, hull, body, wheels, wim, tur, gunPiv, muz, sight, sus: { p: 0, pv: 0, r: 0, rv: 0 }, sys: { eng: 1, tur: 1, whl: 1 }, fire: 0,
     crew: { drive: null, gun: null }, pass: [], boxes: K.boxes.map(([mn, mx]) => ({ c, u, n, mn: mn.slice(), mx: mx.slice() })),
-    wp: W_(K.wpn[0]), gunW: K.wpn[0], am, mag: {}, relT: 0, mode: 'support',
+    wp: W_(K.wpn[0]), gunW: K.wpn[0], am, mag: {}, relT: 0, mode: 'support', smk: K.smk || 0,
     ai: { t: 0, stuck: 0, rev: 0, revS: 1, off: 0, offT: 0, dest: null, arr: false }, smT: 0, home: { pos: pos.clone(), yaw }, idleT: 0, deadT: 0, respT: 0, crewT: 0, vel: new V3(), wT: 0, lastYaw: yaw, lastP: 0 };
   for (const w of K.wpn) v.mag[w] = W_(w).mag;
   vehGround(v, 1); vehWheels(v, true); VEH.push(v);
@@ -4969,6 +4980,7 @@ function vehBlast(pt, power, opts) {
       if (by === 'player') feed('Попадание в ' + VZN[zone] + ' — ' + v.K.name + (k < 0.8 ? ' (лоб держит)' : k > 1.1 ? ' — уязвимое место!' : ''), 'me');
       if (B.veh && B.veh.v === v) feed('Попадание в ' + VZN[zone] + '!', 'bad');
       vehDamage(v, dmg, by, own);
+      vehReact(v);
       if (v.alive && v.hp < K.hp * 0.3 && Math.random() < 0.45 && !v.fire) { v.fire = B.t; if (B.veh && B.veh.v === v) feed('ПОЖАР в машине! Покиньте её!', 'bad'); }
       continue;
     }
@@ -4978,6 +4990,32 @@ function vehBlast(pt, power, opts) {
     if (dmg > 40 && d < 2 && ly < 1.1) v.sys.whl = Math.max(0, v.sys.whl - dmg / 900);
     vehDamage(v, dmg, by, own);
   }
+}
+// система 902В «Туча»: залп из 3 дымовых гранат по направлению башни, завеса через ~1 с в 30 м
+const VSQ = [];
+function vehSmoke(v) {
+  if (!v.alive || !(v.smk > 0) || B.t - (v.smkT || -99) < 4) return false;
+  v.smkT = B.t; const n = Math.min(3, v.smk); v.smk -= n;
+  const ty = v.yaw + v.tur.rotation.y, mz = v.tur.localToWorld(new V3(0, 0.3, 0.4));
+  for (let i = 0; i < n; i++) {
+    const a = ty + (i - (n - 1) / 2) * 0.42 + gauss() * 0.04, d = rnd(27, 33);
+    const x = v.pos.x - Math.sin(a) * d, z = v.pos.z - Math.cos(a) * d;
+    VSQ.push({ t: B.t + 0.9 + i * 0.12, p: new V3(x, terrainH(x, z), z) });
+  }
+  flashFX(mz, true); sparks(mz, 0, 0.25);
+  const AC = SS.getAC(), dd = mz.distanceTo(camera.position);
+  if (AC && dd < 500) for (let i = 0; i < n; i++) { const t = AC.currentTime + dd / 343 + i * 0.12, g = clamp(25 / (dd + 25), 0.05, 0.6); SS.noiseHit(t, 0.18, 'lowpass', 500, g); SS.tone(t, 95, 0.12, g * 0.5, 'sine', 50); }
+  if (B.veh && B.veh.v === v) feed('«Туча»: дымовая завеса! (осталось ' + v.smk + ')', 'me');
+  else if (v.team === B.side && v.pos.distanceTo(PL.pos) < 300) feed(v.K.name + ' ставит дымовую завесу', 'me');
+  return true;
+}
+function vsqTick() { for (let i = VSQ.length - 1; i >= 0; i--) if (B.t >= VSQ[i].t) { if (B.active) makeSmoke(VSQ[i].p, rnd(9, 12), rnd(50, 65), 9); VSQ.splice(i, 1); } }
+// ИИ-экипаж после попадания: дым и задний ход из сектора огня
+function vehReact(v) {
+  if (!v.alive || (B.veh && B.veh.v === v && B.veh.seat === 'drive')) return;
+  const ai = v.crew.drive && v.crew.drive !== PL && v.crew.drive.alive;
+  if ((ai || v.crew.gun) && v.smk > 0 && Math.random() < 0.85) vehSmoke(v);
+  if (ai && v.ai && !(B.veh && B.veh.v === v && B.t - (B.veh.cmdT || -99) < 3)) { v.ai.rev = rnd(2.5, 3.5); v.ai.revS = Math.random() < 0.5 ? -0.4 : 0.4; }
 }
 function vehDestroy(v, by, owner) {
   v.alive = false; v.hp = 0; v.sp = 0; v.vel.set(0, 0, 0); v.deadT = B.t; v.respT = B.t + v.K.respawn;
@@ -5160,6 +5198,7 @@ function motorTick() {
       const hot = v.hitT && B.t - v.hitT < 3;
       if ((v.ai.arr && Math.abs(v.sp) < 2) || contact || hot || v.hp < v.K.hp * 0.5 || v.fire || v.sys.eng < 0.3 || !v.pass.some((m) => m.squad === g) || B.t - g.rideT > 180) {
         if (Math.abs(v.sp) > 3 && !v.fire && v.hp > v.K.hp * 0.3) { vehDrive(v, -1, 0, 0.1); continue; }   // сначала остановиться
+        if ((contact || hot) && v.smk > 0) vehSmoke(v);
         let i = 0; for (const u of v.pass.slice()) if (u.squad === g) { v.pass.splice(v.pass.indexOf(u), 1); vehDismount(v, u, i++); }
         g.ms = 'fight'; g.phase = 'deploy'; g.smoked = false; g.dropT = B.t; v.mode = 'support'; v.ai.t = 0;
         if (me) feed(g.name + ': к машине! Спешились — ' + (contact || hot ? 'под огнём' : 'на рубеже'), 'me');
@@ -5216,6 +5255,26 @@ function squadBoard(v) {
   }
   if (n) feed('Отделение: по машинам! (' + n + ')', 'me');
 }
+HOOK.vehSmokeBtn = () => { if (!B.veh) return false; const v = B.veh.v; if (!v.K.smk) { feed('На ' + v.K.name + ' нет дымовых гранатомётов', 'bad'); return true; } if (!(v.smk > 0)) { feed('«Туча» пуста — пополнение на базе', 'bad'); return true; } vehSmoke(v); vehHudTick(); return true; };
+// десант по команде игрока: высадить всех / позвать своих в машину
+HOOK.vehTroops = () => {
+  if (!B.veh) return false; const v = B.veh.v;
+  const al = v.pass.filter((u) => u.alive);
+  if (al.length) {
+    if (Math.abs(v.sp) > 3) { feed('Сначала остановите машину', 'bad'); return true; }
+    let i = 0; for (const u of al) { v.pass.splice(v.pass.indexOf(u), 1); if (u.squad && u.squad.motor && u.squad.mveh === v) { u.squad.ms = 'fight'; u.squad.phase = 'deploy'; u.squad.dropT = B.t; } vehDismount(v, u, i++); }
+    feed('Десант, к машине! Спешились: ' + i, 'me'); SS.sfx('rustle', 0.5);
+  } else {
+    const n0 = PL.squad ? PL.squad.members.filter((m) => m.toVeh === v).length : 0;
+    squadBoard(v);
+    const n = PL.squad ? PL.squad.members.filter((m) => m.toVeh === v).length : 0;
+    if (n === n0) {   // своих рядом нет — зовём ближайших своих бойцов без задачи
+      let k = 0; for (const u of units) { if (k >= v.K.cap - v.pass.length || !u.alive || u.team !== PL.team || u.veh || u.toVeh || u.down || u.nest || u.mortar || u.carry || u.patient || (u.squad && u.squad.motor) || u.pos.distanceTo(v.pos) > 30) continue; vehBoardReq(u, v, 'pass'); k++; }
+      feed(k ? 'По машинам! Садятся: ' + k : 'Рядом нет своих для посадки', k ? 'me' : 'bad');
+    }
+  }
+  vehHudTick(); return true;
+};
 function vehExit(forced) {
   if (!B.veh) return;
   const { v, seat } = B.veh;
@@ -5292,10 +5351,13 @@ const S0ok = (v) => v.sys.eng > 0;   // привод башни от бортс�
 // плашка техники: название, место, скорость, передача, состояние узлов
 function vehHudSync(on) {
   const h = $('vehHud'), bs = $('bSeat'); if (h) h.hidden = !on; if (bs) bs.hidden = !on;
+  { const e = $('bVSmoke'); if (e) e.hidden = !(on && B.veh && B.veh.v.K.smk); } { const e = $('bTroops'); if (e) e.hidden = !on; }
   document.body.classList.toggle('inveh', !!on); document.body.classList.toggle('drive', !!(on && B.veh && B.veh.seat === 'drive'));
 }
 function vehHudTick() {
   if (!B.veh) return; const v = B.veh.v, h = $('vehHud'); if (!h) return;
+  { const e = $('vSmokeTxt'); if (e) e.textContent = 'ДЫМ ' + (v.smk || 0); const b = $('bVSmoke'); if (b) b.disabled = !(v.smk > 0); }
+  { const e = $('troopsTxt'); if (e) e.textContent = v.pass.some((u) => u.alive) ? 'ВЫСАДКА' : 'ПОСАДКА'; }
   const k = Math.max(0, v.hp / v.K.hp), S0 = v.sys, gun = B.veh.seat === 'gun';
   const dr = v.crew.drive && v.crew.drive !== PL ? v.crew.drive : null, gn = v.crew.gun && v.crew.gun !== PL ? v.crew.gun : null;
   $('vehName').textContent = v.K.short + ' · ' + (gun ? 'НАВОДЧИК · ' + (dr ? 'водитель есть' : 'нет водителя') : 'ВОДИТЕЛЬ · ' + (gn ? 'наводчик есть' : 'нет наводчика')) + (v.pass.length ? ' · десант ' + v.pass.length + '/' + v.K.cap : '');
@@ -5364,6 +5426,7 @@ function vehTick(dt) {
   if (!VEH.length && !B.veh) return;
   if (B.veh && (!PL.alive || PL.downed)) vehExit(true);
   if ((B.motT = (B.motT || 0) - dt) <= 0) { B.motT = 1; motorTick(); }
+  if (VSQ.length) vsqTick();
   const live = !B.match || B.match.phase === 'live';
   for (const v of VEH.slice()) {
     if (!v.alive) {
@@ -5395,6 +5458,7 @@ function vehTick(dt) {
         if (v.hp < v.K.hp) v.hp = Math.min(v.K.hp, v.hp + v.K.hp * 0.03 * dt);
         for (const s in v.sys) v.sys[s] = Math.min(1, v.sys[s] + 0.04 * dt);
         v.fire = 0; for (const w of v.K.wpn) v.am[w] = Math.min(AMMO0[w], v.am[w] + AMMO0[w] * 0.05 * dt);
+        if ((v.smk || 0) < (v.K.smk || 0) && (v.smkR = (v.smkR || 0) + dt) > 8) { v.smkR = 0; v.smk++; }
       }
       const empty = !(B.veh && B.veh.v === v) && !Object.values(v.crew).some((u) => u && u.alive) && !v.pass.length;
       if (empty && v.crewed && Math.hypot(v.pos.x - base.x, v.pos.z - base.z) < 45 && (v.crewT += dt) > 20) { v.crewT = 0; vehCrewAdd(v, 'drive'); vehCrewAdd(v, 'gun'); }
@@ -5456,7 +5520,7 @@ function clearBattle() {
   ptsMeshes.forEach((m) => scene.remove(m)); ptsMeshes.length = 0; B.pts = null; B.drag = null; { const pe = $('pts'); if (pe) pe.hidden = true; }
   for (let i = crates.length - 1; i >= 0; i--) if (crates[i].dyn) { scene.remove(crates[i].mesh); crates.splice(i, 1); }
   drops.forEach((d) => scene.remove(d.mesh)); drops.length = 0;
-  smokes.length = 0;
+  smokes.length = 0; VSQ.length = 0;
   if (B.pchute) { scene.remove(B.pchute); B.pchute = null; }
   HOOK.chute = false;
   for (const k in PT) PT[k].mesh.count = 0;

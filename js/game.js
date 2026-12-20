@@ -2381,6 +2381,8 @@ tapButton($('bOptic'), cycleOptic);
 tapButton($('bMode'), toggleFireMode);
 tapButton($('bBuild'), () => { if (HOOK.build) HOOK.build(); });
 tapButton($('bSeat'), () => { if (HOOK.vehSeat) HOOK.vehSeat(); });
+tapButton($('bVSmoke'), () => { if (HOOK.vehSmokeBtn) HOOK.vehSmokeBtn(); });
+tapButton($('bTroops'), () => { if (HOOK.vehTroops) HOOK.vehTroops(); });
 tapButton($('bFob'), () => { if (HOOK.buildFob) HOOK.buildFob(); });
 (function () { const el = $('bLook'); if (!el) return; el.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); freeLook(true); });
   ['pointerup', 'pointercancel'].forEach((ev) => el.addEventListener(ev, () => freeLook(false))); })();
@@ -2419,7 +2421,7 @@ window.addEventListener('keydown', (e) => {
   else if (k === 'KeyE') jump();
   else if (k === 'KeyO') setLean(-1);
   else if (k === 'KeyP') setLean(1);
-  else if (k === 'KeyK') throwG();
+  else if (k === 'KeyK') { if (!(HOOK.vehSmokeBtn && HOOK.vehSmokeBtn())) throwG(); }
   else if (k === 'KeyO') cycleOptic();
   else if (k === 'KeyB') toggleFireMode();
   else if (k === 'KeyJ') { if (HOOK.build) HOOK.build(); }
@@ -2430,7 +2432,7 @@ window.addEventListener('keydown', (e) => {
   else if (k === 'KeyT' && HOOK.squadMenu) HOOK.squadMenu();
   else if (k === 'KeyU' && HOOK.use) HOOK.use();
   else if (k === 'KeyB') setAim('bino');
-  else if (k === 'KeyC') setStance(1);
+  else if (k === 'KeyC') { if (!(HOOK.vehTroops && HOOK.vehTroops())) setStance(1); }
   else if (k === 'KeyZ') setStance(2);
   else if (k === 'KeyR') reload();
   else if (k === 'KeyF') { audioInit(); laser(); }
