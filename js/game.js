@@ -783,7 +783,7 @@ if (MAPM === 'battle') (function buildForests() {
     }
   }
   trunks.count = nt; pines.count = np; leaves.count = nl;
-  [trunks, pines, leaves].forEach((m) => { m.castShadow = !!Q.sh; scene.add(m); });
+  [trunks, pines, leaves].forEach((m) => { m.castShadow = !!Q.sh; m.frustumCulled = false; scene.add(m); });
 })();
 (function buildVegetation() {
   const mesh = new THREE.InstancedMesh(BUSH_G, swayMat(new THREE.MeshLambertMaterial({ vertexColors: true }), 0.1), Q.bushes);
@@ -802,7 +802,7 @@ if (MAPM === 'battle') (function buildForests() {
     n++;
   }
   mesh.count = n;
-  scene.add(mesh);
+  mesh.frustumCulled = false; scene.add(mesh);
   // одиночные деревья (вяз/тополь) по краям поля
   const trunkM = new THREE.MeshLambertMaterial({ color: 0x4a3c2c }), crownM = swayMat(new THREE.MeshLambertMaterial({ vertexColors: true, color: new THREE.Color(0.27, 0.37, 0.15) }), 0.18);
   for (let i = 0; i < (MAPM === 'range' ? 16 : 0); i++) {
@@ -2002,6 +2002,7 @@ function spawnBullet(o) {
 }
 function fire() {
   audioInit();
+  if (FL.on || Math.abs(FL.y) > 0.05) { freeLook(false); FL.y = 0; FL.p = 0; }
   if (AIM.mode === 'bino') { laser(); return; }
   if (HOOK.dead) return;
   const rf = curRifle(), st = curTur();
@@ -2286,8 +2287,12 @@ function applyGyro() {
   }
   GYRO.yaw = 0; GYRO.pitch = 0;
 }
+// свободный обзор (как в Arma): голова поворачивается, оружие смотрит туда же, куда смотрело
+const FL = { on: false, y: 0, p: 0 };
+function freeLook(on) { if (on && (AIM.mode !== 'hip' || HOOK.dead)) return; FL.on = on; const b = $('bLook'); if (b) b.classList.toggle('on', on); }
 function lookDelta(dx, dy, kind) {
   const k = (kind === 'mouse' ? 0.0022 : 0.0046) * S.sens * (camera.fov / 65) * (AIM.mode === 'hip' ? 1 : 0.85 * (S.sensS || 1)) * (HOOK.lookScale ? HOOK.lookScale() : 1);
+  if (FL.on) { FL.y = clamp(FL.y - dx * k, -1.75, 1.75); FL.p = clamp(FL.p - dy * k, -0.9, 0.9); return; }
   P.yaw -= dx * k; P.pitch = clamp(P.pitch - dy * k, -1.4, 1.4);
 }
 function joyStart(e) {
@@ -2363,6 +2368,10 @@ tapButton($('bSquad'), () => { if (HOOK.squadMenu) HOOK.squadMenu(); });
 tapButton($('bMed'), () => { if (HOOK.medkit) HOOK.medkit(); });
 tapButton($('bOptic'), cycleOptic);
 tapButton($('bMode'), toggleFireMode);
+tapButton($('bBuild'), () => { if (HOOK.build) HOOK.build(); });
+tapButton($('bFob'), () => { if (HOOK.buildFob) HOOK.buildFob(); });
+(function () { const el = $('bLook'); if (!el) return; el.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); freeLook(true); });
+  ['pointerup', 'pointercancel'].forEach((ev) => el.addEventListener(ev, () => freeLook(false))); })();
 tapButton($('bUse'), () => { if (HOOK.use) HOOK.use(); });
 tapButton($('weapon'), toggleWeaponList);
 tapButton($('bMore'), () => { $('morePanel').hidden = !$('morePanel').hidden; });
@@ -2401,6 +2410,8 @@ window.addEventListener('keydown', (e) => {
   else if (k === 'KeyK') throwG();
   else if (k === 'KeyO') cycleOptic();
   else if (k === 'KeyB') toggleFireMode();
+  else if (k === 'KeyJ') { if (HOOK.build) HOOK.build(); }
+  else if (k === 'AltLeft') freeLook(true);
   else if (k === 'KeyN') setVision(VIS.mode === 'off' ? 'nvg' : VIS.mode === 'nvg' ? 'thermal' : 'off');
   else if (k === 'KeyH' && HOOK.medkit) HOOK.medkit();
   else if (k === 'KeyT' && HOOK.squadMenu) HOOK.squadMenu();
@@ -2424,7 +2435,7 @@ window.addEventListener('keydown', (e) => {
   else if (k === 'KeyV' && HOOK.point) HOOK.point();
   else if (k === 'KeyY' && HOOK.designate) HOOK.designate();
 });
-window.addEventListener('keyup', (e) => { input.keys[e.code] = false; if (e.code === 'Space') fireHeld = false; if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') BR.hold = false; });
+window.addEventListener('keyup', (e) => { input.keys[e.code] = false; if (e.code === 'AltLeft') freeLook(false); if (e.code === 'Space') fireHeld = false; if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') BR.hold = false; });
 
 /* ---------------- обновление игрока, качание, отдача ---------------- */
 function updatePlayer(dt) {
@@ -2574,9 +2585,10 @@ function vmActHands(dt, actK) {
   if (!VM.act) { if (AH) AH.visible = false; return; }
   if (!AH) actHandsBuild();
   a.t += dt; const u = a.t / a.dur;
-  if (!a.fired && u >= a.at) { a.fired = true; try { if (a.fn) a.fn(); } catch (e) { /* ignore */ } if (a.k === 'bandage') sfx('rip', 0.55); }
+  if (!a.fired && u >= a.at) { a.fired = true; try { if (a.fn) a.fn(); } catch (e) { console.warn(e); } if (a.k === 'bandage') sfx('rip', 0.55); }
   if (u >= 1) { VM.act = null; AH.visible = false; return; }
   if (a.k === 'optic') { AH.visible = false; return; }
+  if (a.k === 'dig') { AH.visible = false; a.ds = (a.ds || 0) - dt; if (a.ds <= 0) { a.ds = 0.75; sfx('dig', 0.6); SHAKE.a += 0.004; } return; }
   AH.visible = true; const L = AH.userData.L, R = AH.userData.R, up = (1 - actK) * 0.3, w = a.t * 8;
   if (a.k === 'bandage') {
     L.visible = true; AH.userData.roll.visible = true; AH.userData.gren.visible = false; AH.userData.strip.visible = true;
@@ -2617,6 +2629,7 @@ function sfxFill(name, d, sr) {
   else if (name === 'whoosh') { scrape(0, 0.25, 0.7, 0.05); }
   else if (name === 'rocketIn') { scrape(0, 0.12, 0.5, 0.25); thump(0.12, 160, 0.9, 0.04); clank(0.12, 900, 0.5, 0.03); }
   else if (name === 'breath') { let l = 0, l2 = 0; const n = d.length; for (let i = 0; i < n; i++) { const t = i / sr; l += (R() - l) * 0.35; l2 += (l - l2) * 0.35; const e = t < 0.55 ? Math.sin(Math.PI * t / 0.55) * 0.7 : t > 0.65 && t < 1.2 ? Math.sin(Math.PI * (t - 0.65) / 0.55) : 0; d[i] += (l - l2 * 0.8) * e * e; } }
+  else if (name === 'dig') { thump(0, 75, 0.9, 0.04); scrape(0.01, 0.22, 0.8, 0.22); for (let k = 0; k < 18; k++) { const i0 = Math.floor((0.05 + Math.abs(R()) * 0.3) * sr); let p = 0; for (let j = 0; j < sr * 0.002 && i0 + j < d.length; j++) { const n = R(); d[i0 + j] += (n - p) * 0.3; p = n * 0.5; } } clank(0.0, 900, 0.12, 0.02); }
   else if (name === 'mech') { clank(0, 1900, 0.5, 0.012); clank(0.035, 1300, 0.6, 0.016); thump(0.035, 160, 0.3, 0.015); }
   else if (name.startsWith('shell')) { const v = +name.slice(5); clank(0, 4100 + v * 420, 0.5, 0.03); clank(0.08 + v * 0.02, 4600 - v * 200, 0.3, 0.02); clank(0.15 + v * 0.03, 3900, 0.15, 0.015); }
   else if (name.startsWith('step')) {
@@ -2638,7 +2651,7 @@ function sfxFill(name, d, sr) {
 }
 function sfx(name, gain, delay) {
   if (!AC || !S.sound) return;
-  if (!SFXB[name]) { const len = { breath: 1.25, rustle: 0.45, rip: 0.5, pouch: 0.3, whoosh: 0.3, magDrop: 0.4, step0: 0.3, step1: 0.3, step2: 0.3, step3: 0.3, step4: 0.3, step5: 0.3, shell0: 0.4, shell1: 0.4, shell2: 0.4 }[name] || 0.25; SFXB[name] = mkBuf(len, (d, sr) => sfxFill(name, d, sr)); }
+  if (!SFXB[name]) { const len = { dig: 0.45, breath: 1.25, rustle: 0.45, rip: 0.5, pouch: 0.3, whoosh: 0.3, magDrop: 0.4, step0: 0.3, step1: 0.3, step2: 0.3, step3: 0.3, step4: 0.3, step5: 0.3, shell0: 0.4, shell1: 0.4, shell2: 0.4 }[name] || 0.25; SFXB[name] = mkBuf(len, (d, sr) => sfxFill(name, d, sr)); }
   playBuf(SFXB[name], AC.currentTime + (delay || 0), (gain == null ? 0.7 : gain) * 0.9, 0.94 + Math.random() * 0.12, null, 0.12);
 }
 function applyCamera(dt) {
@@ -2655,8 +2668,9 @@ function applyCamera(dt) {
   const lx = Math.cos(P.yaw) * 0.38 * P.leanV, lz = -Math.sin(P.yaw) * 0.38 * P.leanV;
   landDip *= Math.exp(-dt * 13);
   camera.position.set(P.x + lx, gy + P.eye + bob + P.jy - landDip - Math.abs(P.leanV) * 0.06 + (HOOK.camDY || 0) + (HOOK.climbY ? HOOK.climbY(P.x, P.z) : 0), P.z + lz);
-  camera.rotation.y = P.yaw - SW.x * 0.001 + shx;
-  camera.rotation.x = P.pitch + SW.y * 0.001 + REC.k + shy;
+  if (!FL.on) { FL.y *= Math.exp(-dt * 9); FL.p *= Math.exp(-dt * 9); }
+  camera.rotation.y = P.yaw + FL.y - SW.x * 0.001 + shx;
+  camera.rotation.x = P.pitch + FL.p + SW.y * 0.001 + REC.k + shy;
   camera.rotation.z = (HOOK.camRoll || 0) - P.leanV * 0.17;
   PUNCH *= Math.exp(-dt * 10);
   let fov = fovFor(AIM.mode) * (1 + PUNCH * 0.012);
@@ -2715,6 +2729,7 @@ function applyCamera(dt) {
     if (!VM.bc) { VM.bc = 1; } if (VM.bc === 1 && bolt > 0.3) { VM.bc = 2; sfx('boltBack', 0.6); } if (VM.bc === 2 && bolt > 0.55) { VM.bc = 3; sfx('boltFwd', 0.65); }
   } else VM.bc = 0;
   vmActHands(dt, actK);
+  if (Math.abs(FL.y) + Math.abs(FL.p) > 1e-3) { const cy = Math.cos(-FL.y), sy = Math.sin(-FL.y), px = rifleHolder.position.x, pz = rifleHolder.position.z; rifleHolder.position.x = px * cy + pz * sy; rifleHolder.position.z = -px * sy + pz * cy; rifleHolder.position.y -= FL.p * 0.25; rifleHolder.rotation.y -= FL.y; rifleHolder.rotation.x -= FL.p; }
   if (U.trit) U.trit.visible = LASER.on && !U.want;
   if (U.bip) U.bip.forEach((q) => { q.rotation.x = -1.35 * REST.bip; q.rotation.z = q.userData.sd * 0.25 * REST.bip; });
   if (VM.selT > 0) { VM.selT = Math.max(0, VM.selT - dt * 4); rifleHolder.rotation.z -= Math.sin(VM.selT * Math.PI) * 0.05; }
@@ -3342,7 +3357,7 @@ window.SS = {
   curRifle, curTur, scopeOf, selectRifle, setAim, setStance, updateWeaponUI, setRangeVisible, openMenu, renderMenu, targetSeg, paintRing, paintSteel, inPoly, SIL,
   IS_TOUCH, getSimT: () => simT, reload, rifleHolder, report, updateStats,
   shadows: !!Q.sh, SUN_DIR, RSTANCE, rangeAt, marchTerrain, WIDX: (id) => RIFLES.findIndex((r) => r.id === id),
-  getRenderer: () => renderer, REST, matPatch, opticSync, cycleOptic, toggleLaser, LASER, startAction, sfx, VM, dbgReload: (u) => { reloadT = reloadDur * (1 - u); }, dbgAct: (u) => { if (VM.act) VM.act.t = VM.act.dur * u; }, HIP_I, HIP_S, HIP_R, VMROT, setArmsSide, curTile, showTile, MAPM, FORESTS, riverZ, gullyX, VIS, setVision, sun, hemi, WEATHER, jump, input, SW, REC, Q, elevRad, emit, PSY, DR, setLean, updateTurUI, curScope,
+  getRenderer: () => renderer, REST, FL, freeLook, matPatch, opticSync, cycleOptic, toggleLaser, LASER, startAction, sfx, VM, dbgReload: (u) => { reloadT = reloadDur * (1 - u); }, dbgAct: (u) => { if (VM.act) VM.act.t = VM.act.dur * u; }, HIP_I, HIP_S, HIP_R, VMROT, setArmsSide, curTile, showTile, MAPM, FORESTS, riverZ, gullyX, VIS, setVision, sun, hemi, WEATHER, jump, input, SW, REC, Q, elevRad, emit, PSY, DR, setLean, updateTurUI, curScope,
 };
 /* ---------------- старт ---------------- */
 applyConditions(); newWind(); applyWeatherVisuals(); applyMode();

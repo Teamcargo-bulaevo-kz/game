@@ -72,7 +72,7 @@ const bagTex = (function () {
   return new THREE.CanvasTexture(c);
 })();
 const bagMesh = new THREE.InstancedMesh(new THREE.BoxGeometry(0.56, 0.2, 0.34), new THREE.MeshLambertMaterial({ color: 0xe8e0d0, map: bagTex }), 4400);
-bagMesh.count = 0; bagMesh.castShadow = SHD; bagMesh.receiveShadow = SHD; fieldGroup.add(bagMesh);
+bagMesh.count = 0; bagMesh.frustumCulled = false; bagMesh.castShadow = SHD; bagMesh.receiveShadow = SHD; fieldGroup.add(bagMesh);
 let nBags = 0;
 const dummy = new THREE.Object3D();
 const _bc = new THREE.Color();
@@ -237,7 +237,7 @@ if (BATTLE_MAP) (function buildCovers() {
   }
   // каменные россыпи и валуны — укрытие, пуля не пробивает
   { const geo = new THREE.IcosahedronGeometry(1, 0), N = 260; const mat = new THREE.MeshLambertMaterial({ color: 0xffffff });
-    const im = new THREE.InstancedMesh(geo, mat, N); let k = 0; const col = new THREE.Color(), dm = new THREE.Object3D();
+    const im = new THREE.InstancedMesh(geo, mat, N); im.frustumCulled = false; let k = 0; const col = new THREE.Color(), dm = new THREE.Object3D();
     const put = (x, z, s) => { if (k >= N) return; const gy = terrainH(x, z); if (gy < -0.6) return; const sx = s * (0.8 + R() * 0.6), sy = s * (0.55 + R() * 0.4), sz = s * (0.8 + R() * 0.6);
       dm.position.set(x, gy + sy * 0.35, z); dm.rotation.set(R() * 0.5, R() * TAU, R() * 0.5); dm.scale.set(sx, sy, sz); dm.updateMatrix(); im.setMatrixAt(k, dm.matrix);
       const v = 0.42 + R() * 0.22; col.setRGB(v * (0.98 + R() * 0.06), v * (0.95 + R() * 0.05), v * (0.88 + R() * 0.06)); im.setColorAt(k++, col);
@@ -1903,7 +1903,7 @@ function roleOf() {
 /* ================= миномёт игрока ================= */
 function nearCrate() { if (!B.active || !PL.alive) return null; for (const c of crates) if (Math.hypot(c.pos.x - P.x, c.pos.z - P.z) < 3) return c; return null; }
 const magDefault = (r) => (r.mounted || r.org === 'BOT' ? null : r.type === 'auto' ? (r.mag >= 90 ? 4 : 8) : r.type === 'sniper' ? 7 : null);
-function resupply() {
+function resupply() { PL.bags = bagsMax();
   const R = roleOf();
   RIFLES.forEach((r) => { const t = TUR[r.id]; if (t.mags != null) t.mags = magDefault(r); if (r.type === 'rocket' && r.org !== 'BOT') t.reserve = R.rockets != null ? R.rockets : 2; });
   PL.gren = Math.max(PL.gren || 0, R.gren || 0); PL.kit = Math.max(PL.kit, R.kits || 1);
@@ -3375,7 +3375,7 @@ function mkBounds(rect) {
   for (let x = x0; x <= x1; x += st) { pts.push([x, z0]); pts.push([x, z1]); }
   for (let z = z0 + st; z < z1; z += st) { pts.push([x0, z]); pts.push([x1, z]); }
   const geo = merge([CY(0.05, 0.06, 1.5, 0, 0.75, 0, 0xe8e4dc), CY(0.065, 0.065, 0.32, 0, 1.36, 0, 0xc8281e), CY(0.065, 0.065, 0.16, 0, 0.9, 0, 0xc8281e)]);
-  const im = new THREE.InstancedMesh(geo, lamV, pts.length); const d = new THREE.Object3D();
+  const im = new THREE.InstancedMesh(geo, lamV, pts.length); im.frustumCulled = false; const d = new THREE.Object3D();
   pts.forEach(([x, z], i) => { d.position.set(x, terrainH(x, z), z); d.updateMatrix(); im.setMatrixAt(i, d.matrix); });
   scene.add(im); B.mBounds = im;
 }
@@ -3506,7 +3506,7 @@ function respawnPlayer() {
   HOOK.dead = false; HOOK.speedMul = 1; HOOK.camRoll = 0; HOOK.camDY = 0; B.spect = false; B.deadT = 0; B.diedShown = false; B.dmgA = 0;
   B.loadout = M.load0.slice(); PL.kit = Math.max(PL.kit, 1); updateMedBtn();
   RIFLES.forEach((r) => { const t = TUR[r.id]; if (t.mags != null) t.mags = magDefault(r); t.ammo = r.mag; });
-  PL.gren = 2; updateGrenBtn(); SS.selectRifle(B.loadout[0]); SS.setAim('hip'); SS.updateWeaponUI();
+  PL.gren = 2; PL.bags = bagsMax(); updateGrenBtn(); SS.selectRifle(B.loadout[0]); SS.setAim('hip'); SS.updateWeaponUI();
   M.pDeadT = null; M.specU = null; MUI.dead.hidden = true; MUI.board.hidden = true;
 }
 // --- убийства, очки, серии ---
@@ -3756,6 +3756,7 @@ function advSpawnOpts(team, forPlayer) {
     const bad = Math.abs(p.cap) < 100 || p.contested || foeNear(team, p.pos, 65);
     out.push({ id: 'p' + p.i, name: p.n + ' · ' + p.name, pos: p.pos, i: p.i, ok: !bad, why: bad ? 'идёт бой' : '' });
   }
+  if (M.fob && team === B.side) { const bad = foeNear(team, M.fob.pos, 40); out.push({ id: 'fob', name: 'ФОБ', pos: M.fob.pos, ok: !bad, why: bad ? 'противник рядом' : '' }); }
   if (forPlayer && M.rally && team === B.side) { const bad = foeNear(team, M.rally.pos, 25); out.push({ id: 'rally', name: 'Точка сбора', pos: M.rally.pos, ok: !bad, why: bad ? 'противник рядом' : '' }); }
   return out;
 }
@@ -3764,6 +3765,7 @@ function advSpawnRec(rec, start) {
   const M = B.match, team = rec.team;
   let anchor = null, r0 = 0, r1 = 16;
   if (!start && rec.sq && rec.sq === PL.squad && M.rally && !foeNear(team, M.rally.pos, 25) && Math.random() < 0.85) { anchor = M.rally.pos; r0 = 1.5; r1 = 6; }
+  if (!anchor && !start && M.fob && team === B.side && !foeNear(team, M.fob.pos, 40) && Math.random() < 0.4) { anchor = M.fob.pos; r0 = 3; r1 = 12; }
   if (!anchor) {
     const pts = advSpawnOpts(team, false).filter((o) => o.i != null && o.ok).sort((a, b) => (team === 'h' ? b.i - a.i : a.i - b.i));
     if (pts.length) { const o = pts[Math.random() < (start ? 1 : 0.72) ? 0 : Math.min(1, pts.length - 1)]; anchor = o.pos; r0 = 10; r1 = 32; }
@@ -3800,6 +3802,94 @@ function placeRally() {
   feed('Точка сбора поставлена: отделение и вы будете высаживаться здесь', 'me'); xpGain(20, 'Точка сбора');
 }
 function killRally(msg) { const M = B.match; if (!M || !M.rally) return; scene.remove(M.rally.mesh); M.rally = null; if (msg) feed(msg, 'bad'); }
+// --- инженерные работы: стенка из мешков (любой боец) и ФОБ (командир в «Наступлении») ---
+const BUILT = { n0: -1, covers: [], solids: [], meshes: [] };
+const bagsMax = () => (B.match ? (B.match.role === 'lead' ? 3 : 2) : 3);
+function canDig(msgOk) {
+  if (!B.active || !PL.alive || PL.downed || B.over || PL.robot) return false;
+  if (B.match && (!ADVM() || B.match.phase !== 'live')) { if (msgOk) feed('В этом режиме окопаться нельзя', 'bad'); return false; }
+  return true;
+}
+function digSpot(dist, halfLen) {
+  const x = P.x - Math.sin(P.yaw) * dist, z = P.z - Math.cos(P.yaw) * dist, ux = Math.cos(P.yaw), uz = -Math.sin(P.yaw);
+  const hs = [-halfLen, 0, halfLen].map((o) => terrainH(x + ux * o, z + uz * o)), gy = Math.min(...hs);
+  if (Math.max(...hs) - gy > 0.6) return { bad: 'Слишком крутой склон' };
+  if (B.match && !inArena({ x, z }, 2)) return { bad: 'Здесь нельзя строить' };
+  if (SS.riverZ && Math.abs(z - SS.riverZ(x)) < 8) return { bad: 'Слишком близко к воде' };
+  if (HOOK.climbY && climbY(x, z) > 0.3) return { bad: 'Здесь нельзя строить' };
+  for (const cv of covers) if (cv.struct && Math.abs(cv.c.x - x) < 4 && Math.abs(cv.c.z - z) < 4 && Math.hypot(cv.c.x - x, cv.c.z - z) < 2.6) return { bad: 'Мешает другое укрытие' };
+  for (const u of units) if (u.alive && Math.abs(u.pos.x - x) < 2 && Math.abs(u.pos.z - z) < 2 && Math.hypot(u.pos.x - x, u.pos.z - z) < 1.6) return { bad: 'Мешает боец' };
+  return { x, z, gy };
+}
+function bagWall(x, z, ang, len, h, gy) {
+  if (BUILT.n0 < 0) BUILT.n0 = nBags;
+  const s0 = SOLID.length, cv = wallCover(x, z, ang, len, 0.5, h, { bags: true, gy });
+  BUILT.covers.push(cv); for (let i = s0; i < SOLID.length; i++) BUILT.solids.push(SOLID[i]);
+  bagMesh.count = nBags; bagMesh.instanceMatrix.needsUpdate = true;
+  // места для ИИ по обе стороны стенки: сторона, обращённая к базе команды, — её
+  const hb = B.wm && B.wm.h ? B.wm.h : [x, z + 100];
+  const toH = Math.sign((hb[0] - x) * cv.n.x + (hb[1] - z) * cv.n.z) || 1;
+  for (const sd of [1, -1]) for (const o of [-len * 0.3, 0, len * 0.3]) {
+    const px = x + cv.u.x * o + cv.n.x * sd * 0.95, pz = z + cv.u.z * o + cv.n.z * sd * 0.95;
+    cv.pts[sd === toH ? 'h' : 'r'].push({ pos: new V3(px, terrainH(px, pz), pz), yaw: faceYaw(-cv.n.x * sd, -cv.n.z * sd), used: null });
+  }
+  return cv;
+}
+HOOK.build = function () {
+  if (!canDig(true)) return;
+  if (PL.bags == null) PL.bags = bagsMax();
+  if (PL.bags <= 0) { feed('Мешки кончились — пополнитесь у ящика или после возрождения', 'bad'); return; }
+  const sp = digSpot(1.7, 1.25); if (sp.bad) { feed(sp.bad, 'bad'); return; }
+  const x0 = P.x, z0 = P.z, yaw = P.yaw;
+  const ok = SS.startAction('dig', 4.5, () => {
+    if (!canDig(false)) return;
+    if (Math.hypot(P.x - x0, P.z - z0) > 1.2) { feed('Работа прервана: вы отошли', 'bad'); return; }
+    const sp2 = digSpot(1.7, 1.25); if (sp2.bad) { feed(sp2.bad, 'bad'); return; }
+    bagWall(sp2.x, sp2.z, yaw, 2.4, 1.0, sp2.gy); PL.bags--;
+    feed('Стенка из мешков готова (осталось ' + PL.bags + '). Сидя за ней — упор для стрельбы', 'me');
+    if (B.match) xpGain(5, 'Укрытие');
+  }, 0.97);
+  if (ok) feed('Окапываюсь… (не двигайтесь)', 'me');
+};
+// ФОБ: передовая база отделения — 3 стенки буквой П и радиостанция; работает как постоянная точка высадки
+const fobGeo = merge([BX(0.5, 0.36, 0.34, 0, 0.18, 0, 0x3f4732), BX(0.44, 0.22, 0.3, 0, 0.47, 0, 0x2f3528), CY(0.012, 0.006, 2.6, 0.16, 1.6, 0.05, 0x1d1d1d), BX(0.2, 0.1, 0.05, -0.08, 0.62, 0.16, 0x9bdc5a)]);
+HOOK.buildFob = function () {
+  const M = B.match; if (!canDig(true) || !M || M.role !== 'lead') return;
+  if (B.t < (M.fobT || 0)) { feed('ФОБ: ещё ' + Math.ceil(M.fobT - B.t) + ' с', 'bad'); return; }
+  const bs = B.wm[B.side]; if (Math.hypot(P.x - bs[0], P.z - bs[1]) < 120) { feed('Слишком близко к базе — ФОБ ставят ближе к фронту', 'bad'); return; }
+  if (foeNear(B.side, PL.pos, 45)) { feed('Противник рядом — ФОБ не развернуть', 'bad'); return; }
+  const sp = digSpot(3.2, 1.6); if (sp.bad) { feed(sp.bad, 'bad'); return; }
+  const x0 = P.x, z0 = P.z, yaw = P.yaw;
+  const ok = SS.startAction('dig', 8, () => {
+    if (!canDig(false) || !B.match) return;
+    if (Math.hypot(P.x - x0, P.z - z0) > 1.5) { feed('Развёртывание ФОБ прервано: вы отошли', 'bad'); return; }
+    if (foeNear(B.side, PL.pos, 30)) { feed('Противник рядом — развёртывание сорвано', 'bad'); return; }
+    killFob(null);
+    const fx = -Math.sin(yaw), fz = -Math.cos(yaw), rx = Math.cos(yaw), rz = -Math.sin(yaw);
+    const cx = P.x + fx * 1.4, cz = P.z + fz * 1.4, walls = [];
+    const put = (ox, oz, ang, len) => { const x = cx + fx * oz + rx * ox, z = cz + fz * oz + rz * ox; if (!digSpotAt(x, z, ang, len / 2)) return; walls.push(bagWall(x, z, ang, len, 1.0, terrainHmin(x, z, ang, len / 2))); };
+    put(0, 2.4, yaw, 3.6); put(-2.3, 0.6, yaw + Math.PI / 2, 2.6); put(2.3, 0.6, yaw + Math.PI / 2, 2.6);
+    const mx = cx + fx * 1.2 + rx * 1.5, mz = cz + fz * 1.2 + rz * 1.5, m = new THREE.Mesh(fobGeo, lamV); m.position.set(mx, terrainH(mx, mz), mz); m.rotation.y = yaw; scene.add(m);
+    M.fob = { pos: m.position.clone(), mesh: m, lost: 0 }; M.fobT = B.t + 90;
+    feed('ФОБ развёрнут: вся команда может высаживаться здесь. Защищайте его!', 'me'); xpGain(40, 'ФОБ');
+  }, 0.97);
+  if (ok) feed('Разворачиваю ФОБ… (8 с, не двигайтесь)', 'me');
+};
+function terrainHmin(x, z, ang, hl) { const ux = Math.cos(ang), uz = -Math.sin(ang); return Math.min(terrainH(x, z), terrainH(x + ux * hl, z + uz * hl), terrainH(x - ux * hl, z - uz * hl)); }
+function digSpotAt(x, z, ang, hl) { const ux = Math.cos(ang), uz = -Math.sin(ang), hs = [-hl, 0, hl].map((o) => terrainH(x + ux * o, z + uz * o)); if (Math.max(...hs) - Math.min(...hs) > 0.8) return false; for (const u of units) if (u.alive && Math.hypot(u.pos.x - x, u.pos.z - z) < 1.2) return false; return !(B.match && !inArena({ x, z }, 1)); }
+function killFob(msg) { const M = B.match; if (!M || !M.fob) return; scene.remove(M.fob.mesh); M.fob = null; if (msg) feed(msg, 'bad'); }
+function fobTick(dt) {
+  const M = B.match; if (!M || !M.fob) return;
+  const f = M.fob, foe = foeNear(B.side, f.pos, 15), own = foeNear(B.side === 'h' ? 'r' : 'h', f.pos, 15);
+  f.lost = foe && !own ? f.lost + dt : Math.max(0, f.lost - dt * 2);
+  if (f.lost > 12) killFob('ФОБ уничтожен противником');
+}
+function clearBuilt() {
+  for (const cv of BUILT.covers) { const i = covers.indexOf(cv); if (i >= 0) covers.splice(i, 1); }
+  for (const so of BUILT.solids) { const i = SOLID.indexOf(so); if (i >= 0) SOLID.splice(i, 1); }
+  if (BUILT.n0 >= 0) { nBags = BUILT.n0; bagMesh.count = nBags; bagMesh.instanceMatrix.needsUpdate = true; }
+  BUILT.n0 = -1; BUILT.covers.length = 0; BUILT.solids.length = 0;
+}
 // --- захват точек ---
 function advPoints(dt) {
   const M = B.match, F = M.F, me = B.side;
@@ -3885,7 +3975,7 @@ function advLoadout(role) {
   RIFLES.forEach((r) => { const t = TUR[r.id]; t.mags = magDefault(r); t.ammo = r.mag; t.reserve = r.type === 'rocket' ? (r.smoke ? 1 : (R.rockets || 0)) : null; });
   SS.selectRifle(B.loadout[0]); SS.setAim('hip'); SS.updateWeaponUI();
   PL.kit = R.kits; PL.gren = R.gren; updateGrenBtn(); updateMedBtn();
-  $('bGren').hidden = !(PL.gren > 0); $('bMed').hidden = false; $('bSquad').hidden = M.role !== 'lead'; $('bRally').hidden = M.role !== 'lead';
+  $('bGren').hidden = !(PL.gren > 0); $('bMed').hidden = false; $('bSquad').hidden = M.role !== 'lead'; $('bRally').hidden = M.role !== 'lead'; $('bFob').hidden = M.role !== 'lead'; PL.bags = bagsMax();
   B.captain = false; document.body.classList.remove('captain');
   if (PL.squad) { PL.squad.player = M.role === 'lead'; PL.squad.order = M.role === 'lead' ? 'follow' : 'hold'; PL.squad.members.forEach((m) => { m.orderT = 0; }); }
   if (M.role === 'lead') { if (M.strikeT > B.t + 150) M.strikeT = B.t + 150; } else M.strikeT = 1e9;
@@ -3922,7 +4012,7 @@ function advRespawn() {
   const opts = advSpawnOpts(B.side, true).filter((o) => o.ok);
   const fwd = opts.filter((o) => o.i != null).sort((a, b) => (B.side === 'h' ? b.i - a.i : a.i - b.i))[0];
   const o = opts.find((q) => q.id === M.spSel) || fwd || opts[0];
-  const p = spawnAround(o.pos, B.side, o.i != null ? 10 : o.id === 'rally' ? 1.8 : 0, o.i != null ? 28 : o.id === 'rally' ? 4.5 : 14);
+  const p = spawnAround(o.pos, B.side, o.i != null ? 10 : o.id === 'rally' ? 1.8 : o.id === 'fob' ? 1.5 : 0, o.i != null ? 28 : o.id === 'rally' ? 4.5 : o.id === 'fob' ? 5 : 14);
   P.x = p.x; P.z = p.z; P.stance = 0; P.eye = 1.62; P.jy = 0; P.vy = 0; P.lean = 0;
   PL.alive = true; PL.hp = 100; PL.bleed = 0; PL.downed = false; PL.revives = 0; PL.protT = B.t + 3; PL.lastHit = -99; PL.incapC = false; PL.healer = null; PL.calledMedic = false;
   HOOK.dead = false; HOOK.speedMul = 1; HOOK.camRoll = 0; HOOK.camDY = 0; B.spect = false; B.deadT = 0; B.diedShown = false; B.dmgA = 0;
@@ -3957,6 +4047,7 @@ function drawSector(c, W, H, sel) {
     c.fillStyle = '#f4f0e0'; c.font = '700 13px sans-serif'; c.textAlign = 'center'; c.fillText(p.n, x, y + 5);
     c.font = '10px sans-serif'; c.fillStyle = 'rgba(240,235,215,.8)'; c.fillText(p.name, x, y + R0 + 12);
   }
+  if (M.fob) { const x = X(M.fob.pos.x), y = Y(M.fob.pos.z); c.fillStyle = '#9bdc5a'; c.fillRect(x - 6, y - 6, 12, 12); c.fillStyle = '#10200a'; c.fillRect(x - 3, y - 3, 6, 6); }
   if (M.rally) { const x = X(M.rally.pos.x), y = Y(M.rally.pos.z); c.fillStyle = '#7ff0ff'; c.beginPath(); c.moveTo(x, y - 8); c.lineTo(x + 7, y + 6); c.lineTo(x - 7, y + 6); c.closePath(); c.fill(); }
   for (const u of units) { if (u.team !== me) continue; const x = X(u.pos.x), y = Y(u.pos.z); if (!u.alive) { if (u.down && !u.dead && !u.evac) { c.fillStyle = 'rgba(255,90,70,.9)'; c.fillRect(x - 1.5, y - 1.5, 3, 3); } continue; } c.fillStyle = PL.squad && u.squad === PL.squad ? '#7ff0ff' : '#6fa8ff'; c.beginPath(); c.arc(x, y, 2.2, 0, TAU); c.fill(); }
   for (const [e, q] of TK[me]) { if (!e.alive || e.isPlayer || B.t - q.t > 20) continue; c.fillStyle = 'rgba(255,70,50,.85)'; c.fillRect(X(q.pos.x) - 2, Y(q.pos.z) - 2, 4, 4); }
@@ -4010,6 +4101,7 @@ function advTick(dt) {
       if (out && r.deadT != null && B.t - r.deadT > ADV_BOTRESP && wave && M.tk[r.team] > 0) advSpawnRec(r, false);
     }
     if (M.rally && foeNear(me, M.rally.pos, 12)) killRally('Точку сбора захватил противник');
+    fobTick(dt);
   }
   if ((M.bleedT += dt) >= 15) {
     M.bleedT = 0;
@@ -4462,7 +4554,9 @@ function clearBattle() {
   PL.bleed = 0; bleedUI();
   if (B.mBounds) { scene.remove(B.mBounds); B.mBounds = null; }
   if (B.match && B.match.rally) killRally(null);
-  B.match = null; B.skill = null; B.mspots = null; document.body.classList.remove('match', 'adv'); if (MUI.dep) MUI.dep.hidden = true; if (MUI.give) MUI.give.hidden = true; if (MUI.sqr) MUI.sqr.hidden = true; { const e = $('bRally'); if (e) e.hidden = true; }
+  if (B.match && B.match.fob) killFob(null);
+  clearBuilt(); PL.bags = null;
+  B.match = null; B.skill = null; B.mspots = null; document.body.classList.remove('match', 'adv'); if (MUI.dep) MUI.dep.hidden = true; if (MUI.give) MUI.give.hidden = true; if (MUI.sqr) MUI.sqr.hidden = true; { const e = $('bRally'); if (e) e.hidden = true; } { const e = $('bFob'); if (e) e.hidden = true; }
   ['kfeed', 'mpop', 'mdead', 'mboard', 'mcount', 'medge', 'bStrike'].forEach((id) => { const e = $(id); if (e) e.hidden = true; });
   units.forEach((u) => { if (u.laser) { scene.remove(u.laser.l); scene.remove(u.laser.dot); } if (u.chute) scene.remove(u.chute.mesh); });
   units.length = 0; squads.length = 0; smokers.length = 0; B.shells.length = 0;
@@ -4772,7 +4866,7 @@ $('endWatch').addEventListener('click', () => {
 
 HOOK.startBattle = startBattle;
 HOOK.stopBattle = stopBattle;
-HOOK._dbg = { PT, smokeAt: (x, z) => makeSmoke(new V3(x, terrainH(x, z), z), rnd(12, 15), 80), SOLID, ELEV, hurtPlayer, downHuman, retreatTo, orderTo, POI, CCP, elevY, takeOver, killDowned, playerDie, drops, crates, units, B, PL, explode, squads, covers, partDamage, hurtHuman, TK, smokes, nests, mortars, squadCmd, grenades, raiseAlarm, smokeBetween, visibleNow, los };
+HOOK._dbg = { PT, bagMesh, BUILT, advSpawnOpts, smokeAt: (x, z) => makeSmoke(new V3(x, terrainH(x, z), z), rnd(12, 15), 80), SOLID, ELEV, hurtPlayer, downHuman, retreatTo, orderTo, POI, CCP, elevY, takeOver, killDowned, playerDie, drops, crates, units, B, PL, explode, squads, covers, partDamage, hurtHuman, TK, smokes, nests, mortars, squadCmd, grenades, raiseAlarm, smokeBetween, visibleNow, los };
 HOOK.nextWeapon = function () {
   if (!B.active) { SS.selectRifle(S.rifle + 1); return; }
   if (B.mounted || B.mortarMode) return;
