@@ -229,6 +229,7 @@ RIFLES.push(
   { id: 'kpvt', name: 'КПВТ 14,5', full: 'Крупнокалиберный пулемёт Владимирова (БТР-80)', org: 'RU', type: 'auto', mounted: true, veh: true, alt: 'pkt', cal: '14,5×114 · Б-32, 64 г', mv: 1000, bc: 0.62, g: 64, sh: 0.05, mag: 50, mags0: 9, rpm: 580, recoil: 0.14, sg: 2.0, scope: 'pp61', disp: 0.42, look: 'kord', rel: 7.5 },
   { id: 'pkt', name: 'ПКТ 7,62', full: 'Спаренный пулемёт Калашникова танковый', org: 'RU', type: 'auto', mounted: true, veh: true, alt: 'kpvt', cal: '7,62×54R · ЛПС, 9,6 г', mv: 855, bc: 0.19, g: 9.6, sh: 0.05, mag: 250, mags0: 7, rpm: 700, recoil: 0.05, sg: 1.5, scope: 'pp61', disp: 0.5, look: 'kord', rel: 6 },
   { id: 'kordv', name: '«Корд» 12,7', full: 'Крупнокалиберный пулемёт на турели «Тигра»', org: 'RU', type: 'auto', mounted: true, veh: true, cal: '12,7×108 · Б-32, 48 г', mv: 820, bc: 0.33, g: 48, sh: 0.05, mag: 150, mags0: 3, rpm: 650, recoil: 0.16, sg: 1.8, scope: 'vk3', disp: 0.55, look: 'kord', rel: 6 },
+  { id: '2a42', name: '2А42 30 мм', full: 'Автоматическая пушка 2А42 (БМП-2), ОФЗ', org: 'RU', type: 'auto', mounted: true, veh: true, alt: 'pkt', he: 1, cal: '30×165 · ОФЗ, 390 г', mv: 960, bc: 0.45, g: 390, sh: 0.05, mag: 40, mags0: 9, rpm: 300, recoil: 0.2, sg: 2.0, scope: 'pp61', disp: 0.5, look: 'kord', rel: 8 }
 );
 Object.assign(SCOPES, {
   pp61: { id: 'pp61', name: 'ПП-61АМ 2,6×', veh: true, min: 2.6, max: 2.6, unit: 'thou', click: 0.5, maxW: 0, drumMax: 20, ret: 'pp61' },
@@ -257,6 +258,7 @@ const WEATHER = {
   cold:   { name: 'Мороз',    t: -14, p: 768, h: 75, fog: 0.00025, top: 0x6d95c4, hor: 0xd3dde5, sun: 0.85, hemi: 0.8,  clouds: 0.4,  rain: 0 },
   night:  { name: 'Ночь',     t: 7,   p: 746, h: 70, fog: 0.0011,  top: 0x02050c, hor: 0x111a26, sun: 0.16, hemi: 0.16, clouds: 0.25, rain: 0, sd: [0.35, 0.55, -0.5], sc: 0x9fb4d8, cc: 0x2a3340, night: 1 },
   dark:   { name: 'Кромешная ночь', t: 4, p: 748, h: 85, fog: 0.0019, top: 0x000000, hor: 0x020304, sun: 0.025, hemi: 0.04, clouds: 0.7, rain: 0, sd: [0.3, 0.45, -0.5], sc: 0x5a6a90, cc: 0x07080a, night: 1, dark: 1 },
+  dawn:   { name: 'Рассвет',  t: 8,   p: 747, h: 88, fog: 0.00062, top: 0x58789f, hor: 0xeec7aa, sun: 0.85, hemi: 0.55, clouds: 0.3,  rain: 0, sd: [0.82, 0.12, 0.35], sc: 0xffc497, cc: 0xffdcc6 },
   dusk:   { name: 'Закат',    t: 15,  p: 744, h: 55, fog: 0.00034, top: 0x34507e, hor: 0xe9a674, sun: 1.0,  hemi: 0.5,  clouds: 0.55, rain: 0, sd: [-0.8, 0.13, -0.3], sc: 0xffa462, cc: 0xffc29a },
 };
 const WINDS = {
@@ -271,7 +273,7 @@ const QUALITY = {
 
 /* ---------------- настройки ---------------- */
 const ROBOTS_ON = false;   // роботы временно скрыты: код на месте, в меню и боях не используются
-const DEF = { gmode: 'range', teamN: 6, nH: 18, nR: 6, scen: 'def', role: 'rifle', dynres: true, sharp: true, side: 'h', vibro: true, assist: true, rifle: 0, weather: 'clear', wind: 'moderate', mode: 'train', tracers: true, bcam: false, sound: true, mortars: true, foe: 'bot', dmgE: 5, dmgF: 5, sens: 1, sensS: 1, gyro: 'off', gyroS: 1, gyroInv: false, vol: 0.85, fov: 65, labels: true, shake: true, fps: false, cap30: false, quality: IS_TOUCH ? 'mid' : 'high', scopes: {} };
+const DEF = { gmode: 'range', teamN: 6, nH: 18, nR: 6, scen: 'def', role: 'rifle', dynres: true, sharp: true, fxaa: false, side: 'h', vibro: true, assist: true, rifle: 0, weather: 'clear', wind: 'moderate', mode: 'train', tracers: true, bcam: false, sound: true, mortars: true, foe: 'bot', dmgE: 5, dmgF: 5, sens: 1, sensS: 1, gyro: 'off', gyroS: 1, gyroInv: false, vol: 0.85, fov: 65, labels: true, shake: true, fps: false, cap30: false, quality: IS_TOUCH ? 'mid' : 'high', scopes: {} };
 let S = Object.assign({}, DEF);
 try { const raw = localStorage.getItem('stepSniper'); if (raw) S = Object.assign({}, DEF, JSON.parse(raw)); } catch (e) { /* нет хранилища */ }
 if (!(S.rifle >= 0 && S.rifle < RIFLES.length)) S.rifle = 0;
@@ -319,7 +321,7 @@ function updateBarrelSmoke(dt) {
 }
 let PUNCH = 0;
 const LASER = { on: false, line: null, dot: null, d: 60, f: 0 };
-function save() { try { localStorage.setItem('stepSniper', JSON.stringify(S)); } catch (e) { /* ignore */ } }
+function save() { try { localStorage.setItem('stepSniper', JSON.stringify(S.weather === 'cyc' && typeof DN !== 'undefined' ? Object.assign({}, S, { weather: DN.base }) : S)); } catch (e) { /* ignore */ } }
 const Q = QUALITY[S.quality] || QUALITY.mid;
 MAPM = S.gmode === 'battle' ? 'battle' : 'range';
 
@@ -363,11 +365,16 @@ function windAt(z, t) {
 /* ---------------- рендер ---------------- */
 let renderer;
 try {
-  renderer = new THREE.WebGLRenderer({ canvas: $('gl'), antialias: Q.aa && S.sharp === false, powerPreference: 'high-performance', stencil: false });
+  renderer = new THREE.WebGLRenderer({ canvas: $('gl'), antialias: Q.aa && S.sharp === false && !S.fxaa, powerPreference: 'high-performance', stencil: false });
 } catch (e) { showErr('WebGL недоступен в этом браузере. Откройте игру в Chrome.'); return; }
 renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, Q.pr));
 // цветокоррекция прямо в шейдерах материалов (без лишнего полноэкранного прохода):
 // мягкое «плечо» для пересвета, кислотная зелень уходит в оливу и хаки, лёгкий контраст в полутонах, тёплые света и холодные тени
+// дымка у земли: туман гуще в низинах и у поверхности, вершины холмов и небо — чище
+THREE.ShaderChunk.fog_pars_vertex = '#ifdef USE_FOG\n varying float fogDepth; varying float fogH;\n#endif';
+THREE.ShaderChunk.fog_vertex = '#ifdef USE_FOG\n fogDepth = - mvPosition.z; fogH = dot(viewMatrix[1].xyz, mvPosition.xyz);\n#endif';
+THREE.ShaderChunk.fog_pars_fragment = '#ifdef USE_FOG\n uniform vec3 fogColor; varying float fogDepth; varying float fogH;\n #ifdef FOG_EXP2\n  uniform float fogDensity;\n #else\n  uniform float fogNear; uniform float fogFar;\n #endif\n#endif';
+THREE.ShaderChunk.fog_fragment = '#ifdef USE_FOG\n #ifdef FOG_EXP2\n  float fdz = fogDensity * (1.0 + 0.55 * exp(-max(fogH + 3.0, 0.0) / 40.0));\n  float fogFactor = 1.0 - exp( - fdz * fdz * fogDepth * fogDepth );\n #else\n  float fogFactor = smoothstep( fogNear, fogFar, fogDepth );\n #endif\n gl_FragColor.rgb = mix( gl_FragColor.rgb, fogColor, fogFactor );\n#endif';
 THREE.ShaderChunk.tonemapping_pars_fragment = THREE.ShaderChunk.tonemapping_pars_fragment.replace('vec3 CustomToneMapping( vec3 color ) { return color; }',
   'vec3 CustomToneMapping( vec3 color ) {\n' +
   ' color *= toneMappingExposure;\n' +
@@ -387,19 +394,31 @@ if (Q.sh) { renderer.shadowMap.enabled = true; renderer.shadowMap.type = Q.sh > 
 // мир — с ближней плоскостью 0,2 м, оружие в руках — отдельным проходом со своей глубиной
 const CAM_NEAR = 0.2, VML = 1;
 // повышение резкости (контрастно-адаптивное, как CAS): кадр рисуется в текстуру, затем подчёркиваются края
-const POST = { on: S.sharp !== false, rt: null, scene: null, cam: null, mat: null };
+const POST = { on: S.sharp !== false || !!S.fxaa, rt: null, scene: null, cam: null, mat: null };
 {
   POST.rt = new THREE.WebGLRenderTarget(4, 4, { minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, format: THREE.RGBAFormat, depthBuffer: true, stencilBuffer: false, generateMipmaps: false });
   POST.mat = new THREE.ShaderMaterial({
-    uniforms: { t: { value: POST.rt.texture }, px: { value: new THREE.Vector2(1 / 4, 1 / 4) }, k: { value: 0.18 } }, depthTest: false, depthWrite: false,
+    uniforms: { t: { value: POST.rt.texture }, px: { value: new THREE.Vector2(1 / 4, 1 / 4) }, k: { value: 0.18 }, aa: { value: 0 } }, depthTest: false, depthWrite: false,
     vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
-    fragmentShader: 'uniform sampler2D t; uniform vec2 px; uniform float k; varying vec2 vUv;' +
+    fragmentShader: 'uniform sampler2D t; uniform vec2 px; uniform float k; uniform float aa; varying vec2 vUv;' +
       'void main(){ vec3 c = texture2D(t, vUv).rgb;' +
       ' vec3 n = texture2D(t, vUv + vec2(0.0, px.y)).rgb, s = texture2D(t, vUv - vec2(0.0, px.y)).rgb, e = texture2D(t, vUv + vec2(px.x, 0.0)).rgb, w = texture2D(t, vUv - vec2(px.x, 0.0)).rgb;' +
-      ' vec3 mn = min(c, min(min(n, s), min(e, w))), mx = max(c, max(max(n, s), max(e, w)));' +
-      ' vec3 amp = sqrt(clamp(min(mn, 1.0 - mx) / max(mx, vec3(1e-4)), 0.0, 1.0));' +
-      ' vec3 wg = -amp * k;' +
-      ' gl_FragColor = vec4(clamp((c + (n + s + e + w) * wg) / (1.0 + 4.0 * wg), 0.0, 1.0), 1.0); }',
+      ' vec3 o = c;' +
+      // FXAA (упрощённый, «консольный»): сглаживает лесенки по направлению края
+      ' if (aa > 0.5) { vec3 L = vec3(0.299, 0.587, 0.114);' +
+      '  float lNW = dot(texture2D(t, vUv + vec2(-px.x, px.y)).rgb, L), lNE = dot(texture2D(t, vUv + px).rgb, L), lSW = dot(texture2D(t, vUv - px).rgb, L), lSE = dot(texture2D(t, vUv + vec2(px.x, -px.y)).rgb, L), lM = dot(c, L);' +
+      '  float lMin = min(lM, min(min(lNW, lNE), min(lSW, lSE))), lMax = max(lM, max(max(lNW, lNE), max(lSW, lSE)));' +
+      '  if (lMax - lMin > max(0.04, lMax * 0.12)) {' +
+      '   vec2 dir = vec2(-((lNW + lNE) - (lSW + lSE)), (lNW + lSW) - (lNE + lSE));' +
+      '   float red = max((lNW + lNE + lSW + lSE) * 0.03125, 1.0 / 128.0); float rcp = 1.0 / (min(abs(dir.x), abs(dir.y)) + red);' +
+      '   dir = clamp(dir * rcp, -8.0, 8.0) * px;' +
+      '   vec3 a = 0.5 * (texture2D(t, vUv + dir * (1.0 / 3.0 - 0.5)).rgb + texture2D(t, vUv + dir * (2.0 / 3.0 - 0.5)).rgb);' +
+      '   vec3 b = a * 0.5 + 0.25 * (texture2D(t, vUv - dir * 0.5).rgb + texture2D(t, vUv + dir * 0.5).rgb);' +
+      '   float lb = dot(b, L); o = (lb < lMin || lb > lMax) ? a : b; } }' +
+      ' if (k > 0.0) { vec3 mn = min(c, min(min(n, s), min(e, w))), mx = max(c, max(max(n, s), max(e, w)));' +
+      '  vec3 amp = sqrt(clamp(min(mn, 1.0 - mx) / max(mx, vec3(1e-4)), 0.0, 1.0));' +
+      '  vec3 wg = -amp * k; vec3 sh = (c + (n + s + e + w) * wg) / (1.0 + 4.0 * wg); o += sh - c; }' +
+      ' gl_FragColor = vec4(clamp(o, 0.0, 1.0), 1.0); }',
   });
   POST.scene = new THREE.Scene(); POST.cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
   const q = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), POST.mat); q.frustumCulled = false; POST.scene.add(q);
@@ -497,6 +516,18 @@ const MAT_GLSL = [
   '  c *= 0.78 + 0.3 * mvn(p * 4.0) * (0.7 + 0.3 * mvn(p * 31.0));',
   ' } else if (id == 11) {',                           // крашеный металл/пластик: крапинки и сколы
   '  c *= 0.9 + 0.14 * mvn(p * 26.0); c = mix(c, c * 0.55, smoothstep(0.82, 0.9, mvn(p * 70.0)) * fine);',
+  ' } else if (id == 12) {',                           // броня: сварные листы, болты, сколы краски, грязь снизу, пыль сверху, потёки
+  '  vec2 q = mplane(p, n); vec2 cl = vec2(1.15, 0.62);',
+  '  vec2 f = fract(q / cl), e = min(f, 1.0 - f) * cl; float seam = 1.0 - smoothstep(0.0, 0.018, min(e.x, e.y));',
+  '  c *= 1.0 - 0.32 * seam * fine;',
+  '  vec2 bq = fract(q / 0.16); float onSeam = step(min(e.x, e.y), 0.06) * step(0.03, min(e.x, e.y));',
+  '  float bolt = onSeam * (1.0 - smoothstep(0.12, 0.22, length(bq - 0.5)));',
+  '  c *= 1.0 + 0.28 * bolt * fine;',
+  '  c *= 0.9 + 0.12 * mvn(p * 2.3) + 0.06 * mvn(p * 19.0) * fine;',
+  '  float streak = mvn(vec3(p.x * 9.0 + p.z * 9.0, p.y * 0.7, p.z * 3.0)); c *= 1.0 - 0.12 * smoothstep(0.55, 0.8, streak) * (1.0 - abs(n.y));',
+  '  float chip = smoothstep(0.84, 0.9, mvn(p * 21.0)) * smoothstep(0.55, 0.75, mvn(p * 1.7 + 9.0)) * fine; c = mix(c, vec3(0.2, 0.19, 0.17), chip * 0.6);',
+  '  float mud = (1.0 - smoothstep(0.35, 1.15, p.y + (mvn(p * 3.0) - 0.5) * 0.5)); c = mix(c, vec3(0.3, 0.25, 0.18) * (0.85 + 0.3 * mvn(p * 11.0)), mud * 0.7);',
+  '  c = mix(c, vec3(0.52, 0.48, 0.4), smoothstep(0.7, 0.95, n.y) * 0.28 * mvn(p * 4.0 + 5.0));',
   ' } else {',                                         // остальное: крупные пятна, чтобы не было «пластика»
   '  c *= 0.93 + 0.13 * mvn(p * 1.9);',
   ' }',
@@ -1080,9 +1111,9 @@ const rain = (function () {
 /* ---------------- погода: применение к сцене ---------------- */
 function applyWeatherVisuals() {
   const w = WEATHER[S.weather];
-  skyU.top.value.setHex(w.top); skyU.hor.value.setHex(w.hor); skyU.sunI.value = w.sun; skyU.night.value = w.dark ? 0.3 : w.night ? 1 : 0;
+  skyU.top.value.setHex(w.top); skyU.hor.value.setHex(w.hor); skyU.sunI.value = w.sun; skyU.night.value = w.nk != null ? w.nk : w.dark ? 0.3 : w.night ? 1 : 0;
   const sd = w.sd || [-0.45, 0.5, 0.55]; SUN_DIR.set(sd[0], sd[1], sd[2]).normalize(); sun.color.setHex(w.sc || 0xfff1d6);
-  hemi.color.setHex(w.sd ? 0xc9b8d0 : 0xd6e6ff);
+  hemi.color.setHex(w.hc != null ? w.hc : w.sd ? 0xc9b8d0 : 0xd6e6ff);
   scene.fog.color.setHex(w.hor); scene.fog.density = w.fog;
   sun.intensity = w.sun; hemi.intensity = w.hemi;
   clouds.forEach((c, i) => { c.visible = i / clouds.length < w.clouds + 0.05; c.material.color.setHex(w.cc || (w.rain ? 0x8a9097 : w.clouds > 0.9 ? 0xc5c9cc : 0xffffff)); c.material.opacity = w.clouds > 0.9 ? 0.95 : 0.8; });
@@ -1091,6 +1122,41 @@ function applyWeatherVisuals() {
   if (typeof VIS !== 'undefined') setVision(VIS.mode);
 }
 
+/* ---------------- смена дня и ночи в бою ----------------
+   день → закат → ночь → рассвет → день; переходы плавные (цвет неба, туман, солнце), «ночь» для ИИ и приборов — с середины сумерек */
+const DN = { on: false, base: 'clear', t: 0, acc: 9, ph: [] };
+Object.defineProperty(WEATHER, 'cyc', { value: { name: 'Смена суток', t: 15, p: 745, h: 60, fog: 0.0003, top: 0, hor: 0, sun: 1, hemi: 0.7, clouds: 0.3, rain: 0, sd: [-0.45, 0.5, 0.55], sc: 0xfff1d6, cc: 0xffffff, hc: 0xd6e6ff, nk: 0 }, enumerable: false, writable: true });
+const DN_LEN = { day: 420, dusk: 150, night: 420, dawn: 150 }, DN_BLEND = 70;
+function dnStart() {
+  const b = WEATHER[S.weather] ? S.weather : 'clear'; if (b === 'cyc') return;
+  DN.base = b; DN.on = true; DN.acc = 9;
+  const day = WEATHER[b].night || b === 'dusk' || b === 'dawn' ? 'clear' : b;
+  DN.ph = [[day, DN_LEN.day], ['dusk', DN_LEN.dusk], [WEATHER[b].dark ? 'dark' : 'night', DN_LEN.night], ['dawn', DN_LEN.dawn]];
+  const off = { dusk: 1, night: 2, dark: 2, dawn: 3 }[b] || 0; DN.t = 0; for (let i = 0; i < off; i++) DN.t += DN.ph[i][1];
+  S.weather = 'cyc'; dnTick(0, true);
+}
+function dnStop() { if (!DN.on && S.weather !== 'cyc') return; DN.on = false; if (S.weather === 'cyc') { S.weather = DN.base; applyConditions(); applyWeatherVisuals(); } }
+const _dA = new THREE.Color(), _dB = new THREE.Color();
+function dnTick(dt, force) {
+  if (!DN.on) return;
+  DN.t += dt; DN.acc += dt; if (DN.acc < 0.5 && !force) return; DN.acc = 0;
+  const tot = DN.ph.reduce((a, q) => a + q[1], 0); let t = DN.t % tot, i = 0; while (t > DN.ph[i][1]) { t -= DN.ph[i][1]; i++; }
+  const A = WEATHER[DN.ph[i][0]], Bw = WEATHER[DN.ph[(i + 1) % 4][0]], L = DN.ph[i][1];
+  const k = clamp((t - (L - DN_BLEND)) / DN_BLEND, 0, 1), m = k * k * (3 - 2 * k), w = WEATHER.cyc, base = WEATHER[DN.base];
+  const col = (a, b) => _dA.setHex(a).lerp(_dB.setHex(b), m).getHex();
+  const num = (a, b) => a + (b - a) * m;
+  const sdA = A.sd || [-0.45, 0.5, 0.55], sdB = Bw.sd || [-0.45, 0.5, 0.55];
+  w.top = col(A.top, Bw.top); w.hor = col(A.hor, Bw.hor); w.fog = num(A.fog, Bw.fog); w.sun = num(A.sun, Bw.sun); w.hemi = num(A.hemi, Bw.hemi);
+  w.clouds = num(A.clouds, Bw.clouds); w.rain = base.rain; w.t = num(A.t, Bw.t); w.p = num(A.p, Bw.p); w.h = num(A.h, Bw.h);
+  w.sd = [num(sdA[0], sdB[0]), num(sdA[1], sdB[1]), num(sdA[2], sdB[2])]; w.sc = col(A.sc || 0xfff1d6, Bw.sc || 0xfff1d6); w.cc = col(A.cc || 0xffffff, Bw.cc || 0xffffff);
+  w.hc = col(A.sd ? 0xc9b8d0 : 0xd6e6ff, Bw.sd ? 0xc9b8d0 : 0xd6e6ff);
+  const nA = A.dark ? 0.3 : A.night ? 1 : 0, nB = Bw.dark ? 0.3 : Bw.night ? 1 : 0; w.nk = num(nA, nB);
+  const nt = (A.night ? 1 : 0) * (1 - m) + (Bw.night ? 1 : 0) * m; const was = !!w.night;
+  w.night = nt >= 0.5 ? 1 : 0; w.dark = w.night && (m < 0.5 ? A.dark : Bw.dark) ? 1 : 0; w.name = m < 0.5 ? A.name : Bw.name;
+  if (base.rain) w.sun *= 0.4;
+  applyWeatherVisuals(); if (force || Math.random() < 0.1) applyConditions();
+  if (was !== !!w.night && !force && HOOK.dayNight) HOOK.dayNight(!!w.night);
+}
 /* ---------------- приборы ночного видения ---------------- */
 const VIS = { mode: 'off' };
 function setVision(m) {
@@ -1637,7 +1703,7 @@ function showRifleModel() {
 const PS_VS = 'attribute vec3 aColor; attribute float aSize; attribute float aAlpha; attribute float aMin;\n' +
   'uniform float uScale; uniform float uFogD; uniform float uMaxPx; uniform float uNear; varying vec3 vC; varying float vA; varying float vF;\n#include <common>\n#include <logdepthbuf_pars_vertex>\n' +
   'void main(){ vec4 mv = modelViewMatrix * vec4(position, 1.0); gl_Position = projectionMatrix * mv; float d = max(-mv.z, 0.05);\n' +
-  ' float px = aSize * uScale / d; float nf = uNear > 0.0 ? smoothstep(uNear * 0.25, uNear, d) : 1.0; gl_PointSize = aAlpha * nf <= 0.004 ? 0.0 : clamp(max(px, aMin), 0.0, uMaxPx); vC = aColor; vA = aAlpha * nf; vF = 1.0 - exp(-uFogD * uFogD * d * d);\n#include <logdepthbuf_vertex>\n}';
+  ' float px = aSize * uScale / d; float nf = uNear > 0.0 ? smoothstep(uNear * 0.25, uNear, d) : 1.0; gl_PointSize = aAlpha * nf <= 0.004 ? 0.0 : clamp(max(px, aMin), 0.0, uMaxPx); vC = aColor; vA = aAlpha * nf * (px > uMaxPx ? min(1.7, sqrt(px / uMaxPx)) : 1.0); vF = 1.0 - exp(-uFogD * uFogD * d * d);\n#include <logdepthbuf_vertex>\n}';
 const PS_FS = 'uniform sampler2D map; uniform vec3 uFogC; uniform float uAdd; varying vec3 vC; varying float vA; varying float vF;\n#include <logdepthbuf_pars_fragment>\n' +
   'void main(){\n#include <logdepthbuf_fragment>\n vec4 t = texture2D(map, gl_PointCoord); float a = t.a * vA; vec3 c = vC * t.rgb;\n' +
   ' if (uAdd > 0.5) a *= 1.0 - vF; else c = mix(c, uFogC, vF); if (a < 0.004) discard; gl_FragColor = vec4(c, a); }';
@@ -1697,7 +1763,9 @@ function updateEffects(dt) {
 function syncPS(cam) {
   const sc = renderer.domElement.height / (2 * Math.tan(cam.fov * DEG / 2));
   const mx = renderer.domElement.height * (IS_TOUCH ? 0.42 : 0.6);
-  for (const k in PSY) { const u = PSY[k].pts.material.uniforms; u.uScale.value = sc; u.uMaxPx.value = mx; u.uFogC.value.copy(scene.fog.color); u.uFogD.value = scene.fog.density; }
+  // дым — главный источник перерисовки: ограничиваем размер клубов на экране, а при просадке (разрешение на минимуме) — ещё сильнее
+  const slow = DR.pr <= DR.min * 1.02 && AIM.mode === 'hip';
+  for (const k in PSY) { const u = PSY[k].pts.material.uniforms; u.uScale.value = sc; u.uMaxPx.value = k === 'smoke' ? renderer.domElement.height * (IS_TOUCH ? (slow ? 0.24 : 0.32) : 0.45) : mx; u.uFogC.value.copy(scene.fog.color); u.uFogD.value = scene.fog.density; }
 }
 
 /* ---------------- звук (синтез WebAudio) ---------------- */
@@ -2006,7 +2074,7 @@ function toggleFireMode() {
   if (HOOK.toast) HOOK.toast(st.one ? 'Переводчик: одиночный огонь' : 'Переводчик: автоматический огонь');
   updateWeaponUI(); updateModeBtn();
 }
-function updateModeBtn() { const b = $('bMode'); if (!b) return; const rf = curRifle(); b.hidden = !canSel(rf); if (!b.hidden && rf.alt) { $('modeTxt').textContent = rf.id === 'kpvt' ? 'КПВТ' : 'ПКТ'; b.classList.toggle('on', rf.id === 'kpvt'); return; } if (!b.hidden) { $('modeTxt').textContent = curTur().one ? 'ОДИН.' : 'АВТ.'; b.classList.toggle('on', !curTur().one); } }
+function updateModeBtn() { const b = $('bMode'); if (!b) return; const rf = curRifle(); b.hidden = !canSel(rf); if (!b.hidden && rf.alt) { $('modeTxt').textContent = rf.id === 'kpvt' ? 'КПВТ' : rf.id === '2a42' ? '30 ММ' : 'ПКТ'; b.classList.toggle('on', rf.id !== 'pkt'); return; } if (!b.hidden) { $('modeTxt').textContent = curTur().one ? 'ОДИН.' : 'АВТ.'; b.classList.toggle('on', !curTur().one); } }
 let wlT = 0;
 function weaponChoices() {
   const l = HOOK.weapons ? HOOK.weapons() : null; if (l) return l;
@@ -2208,7 +2276,11 @@ function collide(b, p0, p1) {
     const e0 = p0.y - g0, e1 = p1.y - g1, f = e0 > 0 ? e0 / (e0 - e1) : 0;
     if (!best || f < best.t) best = { t: f, fn: () => groundHit(b, new V3(lerp(p0.x, p1.x, f), lerp(p0.y, p1.y, f), lerp(p0.z, p1.z, f))) };
   }
-  if (best) best.fn();
+  if (best) {
+    // осколочно-фугасный снаряд (30 мм): разрыв в точке встречи
+    if (b.rf.he && HOOK.heBurst) { const f = best.t; b.alive = false; HOOK.heBurst(new V3(lerp(p0.x, p1.x, f), lerp(p0.y, p1.y, f), lerp(p0.z, p1.z, f)), b); if (best.veh) best.fn(); return; }
+    best.fn();
+  }
 }
 // рикошет от земли при пологом угле встречи
 function groundHit(b, pt) {
@@ -2454,7 +2526,9 @@ function throwG() { if (HOOK.grenade && (!HOOK.grenReady || HOOK.grenReady())) s
   el.addEventListener('pointerup', () => { const was = !!tm; cancel(); if (was) throwG(); });   // короткое нажатие — тоже бросок
   ['pointercancel', 'pointerleave'].forEach((ev) => el.addEventListener(ev, cancel));
 })();
-tapButton($('bVision'), () => setVision(VIS.mode === 'off' ? 'nvg' : VIS.mode === 'nvg' ? 'thermal' : 'off'));
+// у наводчика техники — тепловизионный прицел (ТПВ): только «выкл / тепло»
+const visNext = () => (HOOK.vehSeatNow && HOOK.vehSeatNow() === 'gun' ? (VIS.mode === 'thermal' ? 'off' : 'thermal') : VIS.mode === 'off' ? 'nvg' : VIS.mode === 'nvg' ? 'thermal' : 'off');
+tapButton($('bVision'), () => setVision(visNext()));
 tapButton($('bSquad'), () => { if (HOOK.squadMenu) HOOK.squadMenu(); });
 tapButton($('bMed'), () => { if (HOOK.medkit) HOOK.medkit(); });
 tapButton($('bOptic'), cycleOptic);
@@ -2462,6 +2536,8 @@ tapButton($('bMode'), toggleFireMode);
 tapButton($('bBuild'), () => { if (HOOK.build) HOOK.build(); });
 tapButton($('bSeat'), () => { if (HOOK.vehSeat) HOOK.vehSeat(); });
 tapButton($('bVSmoke'), () => { if (HOOK.vehSmokeBtn) HOOK.vehSmokeBtn(); });
+tapButton($('bAtgm'), () => { if (HOOK.vehAtgmBtn) HOOK.vehAtgmBtn(); });
+tapButton($('bMine'), () => { if (HOOK.mineBtn) HOOK.mineBtn(); });
 tapButton($('bTroops'), () => { if (HOOK.vehTroops) HOOK.vehTroops(); });
 tapButton($('bFob'), () => { if (HOOK.buildFob) HOOK.buildFob(); });
 (function () { const el = $('bLook'); if (!el) return; el.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); freeLook(true); });
@@ -2507,8 +2583,9 @@ window.addEventListener('keydown', (e) => {
   else if (k === 'KeyJ') { if (HOOK.build) HOOK.build(); }
   else if (k === 'KeyI') { if (HOOK.vehSeat) HOOK.vehSeat(); }
   else if (k === 'AltLeft') freeLook(true);
-  else if (k === 'KeyN') setVision(VIS.mode === 'off' ? 'nvg' : VIS.mode === 'nvg' ? 'thermal' : 'off');
+  else if (k === 'KeyN') setVision(visNext());
   else if (k === 'KeyH' && HOOK.medkit) HOOK.medkit();
+  else if (k === 'KeyT' && HOOK.vehAtgmBtn && HOOK.vehAtgmBtn()) { /* ПТУР */ }
   else if (k === 'KeyT' && HOOK.squadMenu) HOOK.squadMenu();
   else if (k === 'KeyU' && HOOK.use) HOOK.use();
   else if (k === 'KeyB') setAim('bino');
@@ -3177,9 +3254,9 @@ function drawVehSight(W, H, k, sc) {
       o.lineWidth = 1.2 * OVD; line(cx, cy, k, -E, 0, -8 * T, 0); line(cx, cy, k, 8 * T, 0, E, 0); line(cx, cy, k, 0, -E, 0, -6 * T);
       for (let i = 5; i <= 40; i += 5) { const h = i % 10 ? 1.2 : 2.2; line(cx, cy, k, i * T, -h * T, i * T, 0); line(cx, cy, k, -i * T, -h * T, -i * T, 0); if (i % 10 === 0) { label(cx, cy, k, i * T, -4.2 * T, String(i / 10 | 0), 9); label(cx, cy, k, -i * T, -4.2 * T, String(i / 10 | 0), 9); } }
       const scale = (w, x0, ds, side) => { const r = RIFLES.find((q) => q.id === w) || rf, b0 = stdElev(r, 100); ds.forEach((D) => { const y = (stdElev(r, D) - b0) * 1000; const big = D % 400 === 0 || D % 500 === 0; line(cx, cy, k, x0, y, x0 + side * (big ? 4 : 2) * T, y); if (big) label(cx, cy, k, x0 + side * 7 * T, y, String(D / 100), 9); }); line(cx, cy, k, x0, 0, x0, (stdElev(r, ds[ds.length - 1]) - b0) * 1000); };
-      o.lineWidth = rf.id === 'kpvt' ? 1.6 * OVD : 1 * OVD; scale('kpvt', -12 * T, [200, 400, 600, 800, 1000, 1200, 1400, 1600, 1800, 2000], -1);
+      const pri = rf.id === 'pkt' ? (HOOK.vehPri ? HOOK.vehPri() : 'kpvt') : rf.id; o.lineWidth = rf.id === pri ? 1.6 * OVD : 1 * OVD; scale(pri, -12 * T, [200, 400, 600, 800, 1000, 1200, 1400, 1600, 1800, 2000], -1);
       o.lineWidth = rf.id === 'pkt' ? 1.6 * OVD : 1 * OVD; scale('pkt', 12 * T, [200, 300, 400, 500, 600, 700, 800, 1000, 1200, 1500], 1);
-      o.font = '600 ' + 9 * OVD + 'px sans-serif'; label(cx, cy, k, -14 * T, -8 * T, 'КПВТ', 9); label(cx, cy, k, 14 * T, -8 * T, 'ПКТ', 9);
+      o.font = '600 ' + 9 * OVD + 'px sans-serif'; label(cx, cy, k, -14 * T, -8 * T, pri === '2a42' ? '2А42' : 'КПВТ', 9); label(cx, cy, k, 14 * T, -8 * T, 'ПКТ', 9);
     } else {
       // «Корд»: перекрестие, дальномерные риски по высоте 1,7 м, шкала дальности по центру
       line(cx, cy, k, -E, 0, -2 * T, 0); line(cx, cy, k, 2 * T, 0, E, 0); line(cx, cy, k, 0, -E, 0, -2 * T);
@@ -3189,6 +3266,7 @@ function drawVehSight(W, H, k, sc) {
       o.fillStyle = 'rgba(255,70,40,.9)'; o.beginPath(); o.arc(cx, cy, 1.5 * OVD, 0, TAU); o.fill();
     }
     o.restore();
+    if (VIS.mode === 'thermal') { o.fillStyle = 'rgba(255,255,255,.85)'; o.font = '600 ' + 11 * OVD + 'px monospace'; o.textAlign = 'left'; o.fillText('ТПВ  БЕЛ.-ГОРЯЧ.', cx - R * 0.62, cy - R * 0.78); o.textAlign = 'center'; }
   }
   // табло: оружие и патроны (без оптики — на панели оружия)
   if (scope) {
@@ -3197,6 +3275,33 @@ function drawVehSight(W, H, k, sc) {
   o.fillStyle = 'rgba(6,10,6,.6)'; o.beginPath(); rrPath(cx - tw / 2, ty - 10 * OVD, tw, 20 * OVD, 10 * OVD); o.fill();
   o.fillStyle = reloadT > 0 ? 'rgba(255,140,90,.97)' : 'rgba(170,255,150,.97)'; o.fillText(tx, cx, ty);
   }
+  o.restore();
+}
+// блик солнца: при взгляде на солнце — ореол и «зайчики» по линии через центр; в оптике — сильнее (в пределах линзы)
+const _sg = new V3();
+function sunGlare() {
+  const w = WEATHER[S.weather] || {}; if (w.night || BCAM.b || !started || VIS.mode !== 'off' || SUN_DIR.y < 0.03) return;
+  const fw = _sg.set(0, 0, -1).applyQuaternion(camera.quaternion); const ca = fw.dot(SUN_DIR); if (ca < 0.55) return;
+  _sg.copy(camera.position).addScaledVector(SUN_DIR, 1000).project(camera); if (_sg.z > 1) return;
+  const W = ov.width, H = ov.height, sx = (_sg.x + 1) / 2 * W, sy = (1 - _sg.y) / 2 * H;
+  const lens = AIM.mode === 'scope' && !curScope().iron && curScope().ret !== 'holo' && !curRifle().veh;
+  const off = Math.hypot(sx - W / 2, sy - H / 2) / Math.max(W, H);
+  let I = w.sun * (1 - (w.clouds || 0) * 0.6) * (w.rain ? 0.2 : 1) * clamp((ca - 0.55) / 0.45, 0, 1) * clamp(1.25 - off, 0, 1);
+  if (lens) I *= 1.6; if (I < 0.03) return;
+  const warm = w.sd ? '255,196,140' : '255,246,226';
+  o.save();
+  if (lens) { o.beginPath(); o.arc(W / 2, H / 2, Math.min(W, H) * 0.47, 0, TAU); o.clip(); }
+  o.globalCompositeOperation = 'lighter';
+  const R = H * (lens ? 0.55 : 0.38);
+  let g = o.createRadialGradient(sx, sy, 0, sx, sy, R); g.addColorStop(0, 'rgba(' + warm + ',' + Math.min(0.85, 0.6 * I).toFixed(3) + ')'); g.addColorStop(0.25, 'rgba(' + warm + ',' + (0.18 * I).toFixed(3) + ')'); g.addColorStop(1, 'rgba(' + warm + ',0)');
+  o.fillStyle = g; o.fillRect(sx - R, sy - R, R * 2, R * 2);
+  o.fillStyle = 'rgba(' + warm + ',' + (0.07 * I).toFixed(3) + ')'; o.fillRect(0, 0, W, H);   // засветка — снижение контраста
+  const dx = W / 2 - sx, dy = H / 2 - sy;
+  [[0.55, 0.05, '160,220,255'], [1.25, 0.09, '255,190,120'], [1.7, 0.035, '170,255,190'], [2.2, 0.14, '140,170,255']].forEach(([t, r, c]) => {
+    const x = sx + dx * t, y = sy + dy * t, rr = H * r * (lens ? 1.4 : 1);
+    const gg = o.createRadialGradient(x, y, rr * 0.4, x, y, rr); gg.addColorStop(0, 'rgba(' + c + ',' + (0.09 * I).toFixed(3) + ')'); gg.addColorStop(1, 'rgba(' + c + ',0)');
+    o.fillStyle = gg; o.beginPath(); o.arc(x, y, rr, 0, TAU); o.fill();
+  });
   o.restore();
 }
 function drawOverlay() {
@@ -3379,7 +3484,7 @@ function renderMenu() {
     : 'Ветер читайте по флажкам и траве, дистанцию — дальномером, попадания ищите в бинокль.';
   chips($('mQual'), Object.entries(QUALITY).map(([k, q]) => [k, q.name]), S.quality, (id) => { if (id === S.quality) return; S.quality = id; save(); location.reload(); });
   $('bVision').hidden = false;
-  const OPT = [['tracers', 'Трассеры'], ['bcam', 'Камера пули'], ['sound', 'Звук'], ['vibro', 'Вибро'], ['assist', 'Помощник прицеливания'], ['labels', 'Подписи кнопок'], ['shake', 'Тряска камеры'], ['dynres', 'Авто-разрешение'], ['sharp', 'Повышение резкости'], ['cap30', 'Экономия: 30 к/с'], ['fps', 'Показывать FPS'], ['gyroInv', 'Инверсия гироскопа'], ['mortars', 'Миномёты и артобстрел ИИ']];
+  const OPT = [['tracers', 'Трассеры'], ['bcam', 'Камера пули'], ['sound', 'Звук'], ['vibro', 'Вибро'], ['assist', 'Помощник прицеливания'], ['labels', 'Подписи кнопок'], ['shake', 'Тряска камеры'], ['dynres', 'Авто-разрешение'], ['sharp', 'Повышение резкости'], ['fxaa', 'Сглаживание FXAA'], ['cap30', 'Экономия: 30 к/с'], ['fps', 'Показывать FPS'], ['gyroInv', 'Инверсия гироскопа'], ['mortars', 'Миномёты и артобстрел ИИ'], ['daynight', 'Смена дня и ночи в бою']];
   chips($('mOpts'), OPT.map(([k, n]) => [k, n + ' ' + (S[k] !== false && S[k] ? 'вкл' : 'выкл')]), null, (id) => { S[id] = !(S[id] !== false && S[id]); save(); applyUiPrefs(); renderMenu(); });
   $('mOpts').querySelectorAll('.chip').forEach((c, i) => c.classList.toggle('on', !!(S[OPT[i][0]] !== false && S[OPT[i][0]])));
   chips($('mGyro'), [['off', 'Гироскоп выкл'], ['scope', 'Гироскоп в прицеле'], ['always', 'Гироскоп всегда']], S.gyro || 'off', (id) => { S.gyro = id; save(); renderMenu(); });
@@ -3444,7 +3549,7 @@ $('joy').hidden = !IS_TOUCH; $('bFireL').hidden = !IS_TOUCH;
 
 /* ---------------- главный цикл ---------------- */
 let lastT = performance.now();
-const FPSC = { n: 0, t: 0, el: null };
+const FPSC = { n: 0, t: 0, el: null, upd: 0, ren: 0, all: 0 };
 // камера в технике: от третьего лица за рулём, у пулемёта — на месте стрелка
 let VEHTP = false;
 function vehCamApply(dt) {
@@ -3456,13 +3561,15 @@ function loop(now) {
   if (S.cap30 && now - lastT < 30) return;
   const dt = Math.min(0.05, Math.max(0, (now - lastT) / 1000)); lastT = now;
   applyGyro();
-  if (S.fps) { FPSC.n++; FPSC.t += dt; if (FPSC.t > 0.5) { if (!FPSC.el) { FPSC.el = document.createElement('div'); FPSC.el.id = 'fpsBox'; document.body.appendChild(FPSC.el); } FPSC.el.hidden = false; FPSC.el.textContent = Math.round(FPSC.n / FPSC.t) + ' к/с · ' + Math.round(DR.pr * 100) / 100 + 'x'; FPSC.n = 0; FPSC.t = 0; } } else if (FPSC.el) FPSC.el.hidden = true;
+  if (S.fps) { FPSC.n++; FPSC.t += dt; if (FPSC.t > 0.5) { if (!FPSC.el) { FPSC.el = document.createElement('div'); FPSC.el.id = 'fpsBox'; document.body.appendChild(FPSC.el); } FPSC.el.hidden = false; const pf = HOOK.prof; FPSC.el.textContent = Math.round(FPSC.n / FPSC.t) + ' к/с · ' + Math.round(DR.pr * 100) / 100 + 'x · ИИ ' + (pf ? pf.ai.toFixed(1) : '-') + ' · логика ' + FPSC.upd.toFixed(1) + ' · рендер ' + FPSC.ren.toFixed(1) + ' · всего ' + FPSC.all.toFixed(1) + ' мс' + (pf && pf.n ? ' · бойцов ' + pf.n : ''); FPSC.n = 0; FPSC.t = 0; } } else if (FPSC.el) FPSC.el.hidden = true;
+  const _t0 = performance.now();
   const ts = BCAM.b ? 0.3 : 1, sdt = dt * ts;
   simT += sdt;
   sndBudget = Math.max(0, sndBudget - dt * 14);
   if (started && $('menu').hidden) updatePlayer(dt);
   if (fireHeld && curRifle().type === 'auto' && !curTur().one && started && $('menu').hidden) fire();
   if (HM.t > 0) HM.t -= dt;
+  if (DN.on && started) dnTick(sdt);
   if (HOOK.update) HOOK.update(dt, sdt);
   updateSway(dt);
   applyCamera(dt);
@@ -3486,8 +3593,11 @@ function loop(now) {
   DR.frame++;
   if (Q.sh) renderer.shadowMap.needsUpdate = Q.sh > 1024 || DR.frame % 2 === 0;
   syncPS(cam);
+  const _tr = performance.now();
   renderScene(cam);
   drawOverlay();
+  sunGlare();
+  if (S.fps) { const _te = performance.now(); FPSC.upd = FPSC.upd * 0.9 + (_tr - _t0) * 0.1; FPSC.ren = FPSC.ren * 0.9 + (_te - _tr) * 0.1; FPSC.all = FPSC.all * 0.9 + (_te - _t0) * 0.1; }
   // динамическое разрешение: держим плавность
   const aimed = AIM.mode !== 'hip';
   if (aimed && DR.pr < DR.base) { DR.pr = DR.base; setRes(DR.pr); DR.acc = 0; DR.n = 0; DR.t = 0; }
@@ -3506,7 +3616,7 @@ function loop(now) {
 function renderScene(cam) {
   if (DR.frame % 90 === 1) scene.traverse((q) => { if (q.isLight) q.layers.enable(VML); });
   rifleHolder.traverse((q) => q.layers.set(VML));
-  POST.on = S.sharp !== false;
+  POST.on = S.sharp !== false || !!S.fxaa; POST.mat.uniforms.aa.value = S.fxaa ? 1 : 0; POST.mat.uniforms.k.value = S.sharp !== false ? (S.fxaa ? 0.12 : 0.18) : 0;
   renderer.setRenderTarget(POST.on ? POST.rt : null);
   renderer.render(scene, cam);
   if (cam === camera && rifleHolder.visible && rifleHolder.children.length) {
@@ -3520,7 +3630,8 @@ window.SS = {
   THREE, V3, scene, camera, terrainH, S, P, AIM, STANCE, HOOK, SHAKE, HM, LRF, COND, RIFLES, TUR, STATS, UNIT, BR,
   clamp, lerp, smooth, gauss, vnoise, windAt, stdElev, zeroAngle, mvNow, spawnBullet, killBullet, spawnPuff, spawnSpark, fxPuff, fxGlow,
   say,
-  setWeather: (id) => { if (!WEATHER[id]) return; S.weather = id; applyConditions(); applyWeatherVisuals(); },
+  setWeather: (id) => { if (!WEATHER[id]) return; DN.on = false; S.weather = id; applyConditions(); applyWeatherVisuals(); },
+  dnStart, dnStop, DN,
   suppress, toggleWeaponList, ROBOTS_ON, fxSmoke,
   setRumble: (v) => { if (AC && rumbleGain) rumbleGain.gain.setTargetAtTime(S.sound ? v : 0, AC.currentTime, 1.5); },
   obstHit, addObst, KURGANS,
