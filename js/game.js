@@ -1095,7 +1095,7 @@ function buildRifle(look) {
     const kn = new THREE.Mesh(vmTag(new THREE.SphereGeometry(0.0095, 10, 8), BL), vmMat(BL)); kn.position.set(0.055, -0.063, zb); g.add(kn);
     U.bolt = grp(0.03, -0.05, zb, [bb, arm, kn]);
   };
-  const bipodFold = (z, y) => { [-1, 1].forEach((sd) => { const l = box(0.009, 0.009, 0.2, MD, sd * 0.016, y, z - 0.1); l.rotation.y = sd * 0.03; }); box(0.04, 0.02, 0.03, MD, 0, y + 0.006, z); };
+  const bipodFold = (z, y) => { box(0.04, 0.02, 0.03, MD, 0, y + 0.006, z); U.bip = [-1, 1].map((sd) => { const q = new THREE.Group(); q.position.set(sd * 0.016, y, z); g.add(q); const l = new THREE.Mesh(vmTag(new THREE.BoxGeometry(0.009, 0.009, 0.2), MD), vmMat(MD)); l.position.z = -0.1; q.add(l); q.userData.sd = sd; return q; }); };
   if (look === 'svd' || look === 'vss') {
     const vss = look === 'vss', W = 0x7a4a26, WD = 0x6b4a30;
     ext([[-0.112, -0.05], [-0.47, -0.05], [-0.47, -0.072], [-0.445, -0.104], [-0.15, -0.104], [-0.112, -0.092]], 0.048, MET);
@@ -1533,7 +1533,7 @@ function showRifleModel() {
       w.updateMatrixWorld(true); const lp = new V3(...at.l).multiplyScalar(1), rp = new V3(...at.r), v = new V3();
       if (U.mag) { U.magRest = U.mag.position.clone(); U.mag.getWorldPosition(v); U.magGrab = v.clone().add(new V3(0, -0.06, -0.01).multiplyScalar(m.scale.x)).sub(lp); }
       if (U.bolt) { U.boltRest = U.bolt.position.clone(); U.bolt.getWorldPosition(v); U.boltGrabL = v.clone().sub(lp).add(new V3(0.012, 0.012, 0)); U.boltGrabR = v.clone().sub(rp).add(new V3(0.01, -0.01, 0.01)); }
-      U.scale = m.scale.x; U.sight = m.userData.sight; U.gun = m; U.trit = m.userData.trit;
+      U.scale = m.scale.x; U.sight = m.userData.sight; U.gun = m; U.trit = m.userData.trit; U.bip = m.userData.bip;
       m = w;
     }
     rifleModels[rf.look] = m;
@@ -1907,6 +1907,15 @@ function updateWeaponUI() {
   if (!$('wList').hidden) renderWeaponList();
 }
 function ammoText(rf, st) { return rf.type === 'rocket' ? st.ammo + ' + ' + (st.reserve == null ? '∞' : st.reserve) : st.ammo + '/' + rf.mag + (st.mags != null ? ' · ' + st.mags : ''); }
+// переводчик огня: одиночный / автоматический (как в Squad/Arma); у ПКМ — только автомат
+const canSel = (rf) => rf.type === 'auto' && !rf.mounted && rf.org !== 'BOT' && rf.id !== 'pkm';
+function toggleFireMode() {
+  const rf = curRifle(), st = curTur(); if (!canSel(rf) || HOOK.dead) return;
+  st.one = !st.one; sfx('click', 0.7); sfx('gear1', 0.3, 0.03); VM.selT = 1;
+  if (HOOK.toast) HOOK.toast(st.one ? 'Переводчик: одиночный огонь' : 'Переводчик: автоматический огонь');
+  updateWeaponUI(); updateModeBtn();
+}
+function updateModeBtn() { const b = $('bMode'); if (!b) return; const rf = curRifle(); b.hidden = !canSel(rf); if (!b.hidden) { $('modeTxt').textContent = curTur().one ? 'ОДИН.' : 'АВТ.'; b.classList.toggle('on', !curTur().one); } }
 let wlT = 0;
 function weaponChoices() {
   const l = HOOK.weapons ? HOOK.weapons() : null; if (l) return l;
@@ -1945,7 +1954,7 @@ function selectRifle(i) {
   S.rifle = (i + RIFLES.length) % RIFLES.length; save();
   cycleT = 0.6; reloadT = 0; VM.draw = 1; VM.act = null; sfx('rustle', 0.35); sfx('click', 0.4, 0.3);
   const m = AIM.mode; AIM.mode = 'hip'; showRifleModel(); if (m !== 'hip') setAim(m); else setAim('hip');
-  updateWeaponUI(); updateTurUI();
+  updateWeaponUI(); updateTurUI(); updateModeBtn();
 }
 let reloadDur = 1;
 function reload() {
@@ -2029,8 +2038,9 @@ function fire() {
   const b = spawnBullet({ team: HOOK.playerTeam || 'h', player: true, rf, origin, dir: d, mv, tracer: tr, aim: aimedTarget(origin, dir), aimDir: dir });
   // отдача, звук, вспышка
   const sk = stOf().kick * rf.recoil;
-  REC.v += 0.75 * sk * (auto ? 0.6 : 1);
-  P.yaw += gauss() * (auto ? 0.0012 : 0.0025) * sk * (P.stance === 2 ? 0.4 : 1);
+  const rk = 0.4 + 0.6 * REST.k;
+  REC.v += 0.75 * sk * (auto ? 0.6 : 1) * rk;
+  P.yaw += gauss() * (auto ? 0.0012 : 0.0025) * sk * (P.stance === 2 ? 0.4 : 1) * rk;
   if (rf.silent) { if (AC && S.sound) { noiseHit(AC.currentTime, 0.08, 'bandpass', 1800, 0.35, 1.5); noiseHit(AC.currentTime + 0.02, 0.12, 'lowpass', 600, 0.25); } }
   else sndShot(clamp(0.55 + rf.recoil * 0.25, 0.45, 1), auto);
   // мощь оружия: тряска и пороховой дым у дула
@@ -2352,6 +2362,7 @@ tapButton($('bVision'), () => setVision(VIS.mode === 'off' ? 'nvg' : VIS.mode ==
 tapButton($('bSquad'), () => { if (HOOK.squadMenu) HOOK.squadMenu(); });
 tapButton($('bMed'), () => { if (HOOK.medkit) HOOK.medkit(); });
 tapButton($('bOptic'), cycleOptic);
+tapButton($('bMode'), toggleFireMode);
 tapButton($('bUse'), () => { if (HOOK.use) HOOK.use(); });
 tapButton($('weapon'), toggleWeaponList);
 tapButton($('bMore'), () => { $('morePanel').hidden = !$('morePanel').hidden; });
@@ -2389,6 +2400,7 @@ window.addEventListener('keydown', (e) => {
   else if (k === 'KeyP') setLean(1);
   else if (k === 'KeyK') throwG();
   else if (k === 'KeyO') cycleOptic();
+  else if (k === 'KeyB') toggleFireMode();
   else if (k === 'KeyN') setVision(VIS.mode === 'off' ? 'nvg' : VIS.mode === 'nvg' ? 'thermal' : 'off');
   else if (k === 'KeyH' && HOOK.medkit) HOOK.medkit();
   else if (k === 'KeyT' && HOOK.squadMenu) HOOK.squadMenu();
@@ -2442,7 +2454,28 @@ function updatePlayer(dt) {
     else { sfx('step' + ((Math.random() * 6) | 0), 0.75 * k); if (P.sprint || Math.random() < 0.3) sfx('gear' + ((Math.random() * 4) | 0), 0.4 * k, 0.03); }
   }
 }
+// упор оружия (Squad/Arma): лёжа, на сошках, на укрытии/бруствере — меньше качание и отдача
+const REST = { k: 1, kind: '', t: 0, bip: 0 }, BIPOD = ['rpk', 'pkm', 'sv98', 'm24', 't5000', 'awm', 'm107', 'ksvk'];
+function restTerrain() { const d = 0.6, h = terrainH(P.x - Math.sin(P.yaw) * d, P.z - Math.cos(P.yaw) * d), ey = terrainH(P.x, P.z) + P.eye; return h > ey - 0.45 && h < ey - 0.08; }
+function updateRest(dt) {
+  const rf = curRifle(); REST.t -= dt;
+  if (REST.t <= 0) {
+    REST.t = 0.2; let kind = '';
+    if (!HOOK.dead && !rf.mounted && rf.type !== 'rocket' && rf.type !== 'mortar' && P.moving < 0.25 && !P.sprint && P.jy <= 0 && !VM.act) {
+      if (P.stance === 2) kind = BIPOD.indexOf(rf.id) >= 0 ? 'bipod' : 'prone';
+      else if (HOOK.restAt ? HOOK.restAt() : restTerrain()) kind = BIPOD.indexOf(rf.id) >= 0 ? 'bipod' : 'rest';
+    }
+    if (kind !== REST.kind) { if (kind === 'bipod' || REST.kind === 'bipod') { sfx('boltBack', 0.3); sfx('click', 0.4, 0.12); } else if (kind) sfx('rustle', 0.25); REST.kind = kind; }
+  }
+  const tk = REST.kind === 'bipod' ? 0.22 : REST.kind === 'rest' ? 0.4 : REST.kind === 'prone' ? 0.7 : 1;
+  REST.k += (tk - REST.k) * Math.min(1, dt * 6);
+  REST.bip += ((REST.kind === 'bipod' ? 1 : 0) - REST.bip) * Math.min(1, dt * 5);
+  // усталость: после бега руки ходят ходуном, слышно тяжёлое дыхание
+  P.fat = clamp((P.fat || 0) + (P.sprint ? dt / 14 : -dt / (P.stance === 2 ? 9 : 16)), 0, 1);
+  if (P.fat > 0.35 && !HOOK.dead) { REST.br = (REST.br || 0) - dt; if (REST.br <= 0) { REST.br = 1.5 - P.fat * 0.75; sfx('breath', 0.18 + P.fat * 0.3); } }
+}
 function updateSway(dt) {
+  updateRest(dt);
   const st = stOf();
   if (BR.hold && BR.stamina > 0 && BR.gasp <= 0) {
     BR.factor = lerp(BR.factor, 0.1, dt * 3);
@@ -2456,8 +2489,8 @@ function updateSway(dt) {
   }
   const rate = (BR.gasp > 0 ? 2.2 : 1) * (1 + P.moving * 0.8);
   BR.phase += dt * TAU / 4.2 * rate;
-  const amp = st.sway * (1 + P.moving * 2.5) * BR.factor * (curRifle().mounted ? 0.15 : 1) * (1 + SUP.v * 0.9);
-  const tr = st.tremor * (0.45 + 0.55 * BR.factor) * (1 + P.moving);
+  const amp = st.sway * (1 + P.moving * 2.5) * BR.factor * (curRifle().mounted ? 0.15 : 1) * (1 + SUP.v * 0.9) * REST.k * (1 + (P.fat || 0) * 1.6);
+  const tr = st.tremor * (0.45 + 0.55 * BR.factor) * (1 + P.moving) * (0.45 + 0.55 * REST.k) * (1 + (P.fat || 0));
   const tt = simT;
   const heart = Math.pow(Math.max(0, Math.sin(tt * TAU * 1.25)), 12) * 0.25 * st.tremor;
   SW.x = amp * (Math.sin(BR.phase) * 0.8 + 0.3 * Math.sin(BR.phase * 2.7 + 1.3)) + tr * (vnoise(tt * 5, 1.1) - 0.5) * 2;
@@ -2583,6 +2616,7 @@ function sfxFill(name, d, sr) {
   else if (name === 'pin') { clank(0, 3400, 0.6, 0.04); clank(0.09, 2100, 0.4, 0.03); }
   else if (name === 'whoosh') { scrape(0, 0.25, 0.7, 0.05); }
   else if (name === 'rocketIn') { scrape(0, 0.12, 0.5, 0.25); thump(0.12, 160, 0.9, 0.04); clank(0.12, 900, 0.5, 0.03); }
+  else if (name === 'breath') { let l = 0, l2 = 0; const n = d.length; for (let i = 0; i < n; i++) { const t = i / sr; l += (R() - l) * 0.35; l2 += (l - l2) * 0.35; const e = t < 0.55 ? Math.sin(Math.PI * t / 0.55) * 0.7 : t > 0.65 && t < 1.2 ? Math.sin(Math.PI * (t - 0.65) / 0.55) : 0; d[i] += (l - l2 * 0.8) * e * e; } }
   else if (name === 'mech') { clank(0, 1900, 0.5, 0.012); clank(0.035, 1300, 0.6, 0.016); thump(0.035, 160, 0.3, 0.015); }
   else if (name.startsWith('shell')) { const v = +name.slice(5); clank(0, 4100 + v * 420, 0.5, 0.03); clank(0.08 + v * 0.02, 4600 - v * 200, 0.3, 0.02); clank(0.15 + v * 0.03, 3900, 0.15, 0.015); }
   else if (name.startsWith('step')) {
@@ -2604,7 +2638,7 @@ function sfxFill(name, d, sr) {
 }
 function sfx(name, gain, delay) {
   if (!AC || !S.sound) return;
-  if (!SFXB[name]) { const len = { rustle: 0.45, rip: 0.5, pouch: 0.3, whoosh: 0.3, magDrop: 0.4, step0: 0.3, step1: 0.3, step2: 0.3, step3: 0.3, step4: 0.3, step5: 0.3, shell0: 0.4, shell1: 0.4, shell2: 0.4 }[name] || 0.25; SFXB[name] = mkBuf(len, (d, sr) => sfxFill(name, d, sr)); }
+  if (!SFXB[name]) { const len = { breath: 1.25, rustle: 0.45, rip: 0.5, pouch: 0.3, whoosh: 0.3, magDrop: 0.4, step0: 0.3, step1: 0.3, step2: 0.3, step3: 0.3, step4: 0.3, step5: 0.3, shell0: 0.4, shell1: 0.4, shell2: 0.4 }[name] || 0.25; SFXB[name] = mkBuf(len, (d, sr) => sfxFill(name, d, sr)); }
   playBuf(SFXB[name], AC.currentTime + (delay || 0), (gain == null ? 0.7 : gain) * 0.9, 0.94 + Math.random() * 0.12, null, 0.12);
 }
 function applyCamera(dt) {
@@ -2682,6 +2716,8 @@ function applyCamera(dt) {
   } else VM.bc = 0;
   vmActHands(dt, actK);
   if (U.trit) U.trit.visible = LASER.on && !U.want;
+  if (U.bip) U.bip.forEach((q) => { q.rotation.x = -1.35 * REST.bip; q.rotation.z = q.userData.sd * 0.25 * REST.bip; });
+  if (VM.selT > 0) { VM.selT = Math.max(0, VM.selT - dt * 4); rifleHolder.rotation.z -= Math.sin(VM.selT * Math.PI) * 0.05; }
   if (AIM.mode === 'scope' && sc.iron && !sc.dot && U.sightY == null) rifleHolder.visible = AIM.blend < 0.8;
 }
 
@@ -2775,6 +2811,8 @@ function updateHUD(dt) {
   if (P.sprint) st.push('бег');
   if (BR.hold && BR.gasp <= 0 && AIM.mode === 'scope') st.push('дыхание задержано');
   if (BR.gasp > 0) st.push('отдышка');
+  if (REST.kind) st.push(REST.kind === 'bipod' ? 'на сошках' : REST.kind === 'rest' ? 'упор' : 'упор лёжа');
+  if ((P.fat || 0) > 0.5) st.push('устал');
   $('state').textContent = st.join(' · ');
   if (toastT > 0) { toastT -= dt; if (toastT <= 0) $('toast').classList.remove('show'); }
   if (LRF.t > 0) LRF.t -= dt;
@@ -3252,7 +3290,7 @@ function loop(now) {
   simT += sdt;
   sndBudget = Math.max(0, sndBudget - dt * 14);
   if (started && $('menu').hidden) updatePlayer(dt);
-  if (fireHeld && curRifle().type === 'auto' && started && $('menu').hidden) fire();
+  if (fireHeld && curRifle().type === 'auto' && !curTur().one && started && $('menu').hidden) fire();
   if (HM.t > 0) HM.t -= dt;
   if (HOOK.update) HOOK.update(dt, sdt);
   updateSway(dt);
@@ -3304,7 +3342,7 @@ window.SS = {
   curRifle, curTur, scopeOf, selectRifle, setAim, setStance, updateWeaponUI, setRangeVisible, openMenu, renderMenu, targetSeg, paintRing, paintSteel, inPoly, SIL,
   IS_TOUCH, getSimT: () => simT, reload, rifleHolder, report, updateStats,
   shadows: !!Q.sh, SUN_DIR, RSTANCE, rangeAt, marchTerrain, WIDX: (id) => RIFLES.findIndex((r) => r.id === id),
-  getRenderer: () => renderer, matPatch, opticSync, cycleOptic, toggleLaser, LASER, startAction, sfx, VM, dbgReload: (u) => { reloadT = reloadDur * (1 - u); }, dbgAct: (u) => { if (VM.act) VM.act.t = VM.act.dur * u; }, HIP_I, HIP_S, HIP_R, VMROT, setArmsSide, curTile, showTile, MAPM, FORESTS, riverZ, gullyX, VIS, setVision, sun, hemi, WEATHER, jump, input, SW, REC, Q, elevRad, emit, PSY, DR, setLean, updateTurUI, curScope,
+  getRenderer: () => renderer, REST, matPatch, opticSync, cycleOptic, toggleLaser, LASER, startAction, sfx, VM, dbgReload: (u) => { reloadT = reloadDur * (1 - u); }, dbgAct: (u) => { if (VM.act) VM.act.t = VM.act.dur * u; }, HIP_I, HIP_S, HIP_R, VMROT, setArmsSide, curTile, showTile, MAPM, FORESTS, riverZ, gullyX, VIS, setVision, sun, hemi, WEATHER, jump, input, SW, REC, Q, elevRad, emit, PSY, DR, setLean, updateTurUI, curScope,
 };
 /* ---------------- старт ---------------- */
 applyConditions(); newWind(); applyWeatherVisuals(); applyMode();

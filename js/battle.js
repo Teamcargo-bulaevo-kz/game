@@ -1160,6 +1160,7 @@ function hurtHuman(u, dmg, by, dir, blast) {
 /* ================= игрок как цель ================= */
 const PZ_DEF = { head: [2600, 70], torso: [4300, 240], armL: [2500, 80], armR: [2500, 80], legs: [3000, 140] };
 function playerDown() {
+  PL.bleed = 0; bleedUI();
   if (B.match && !ADVM()) { playerDie(); return; }
   if ((PL.revives || 0) >= 2) { feed('Третье тяжёлое ранение — вас уносят с поля. Вы выбыли', 'bad'); playerDie(); return; }
   if (ADVM()) advIncap(PL);
@@ -1178,11 +1179,32 @@ function reviveUnit(u, hp, by) {
   u.gone.delete('gun'); u.healer = null; B.humansDown = Math.max(0, B.humansDown - 1); if (isFriend(u.team)) B.lost = Math.max(0, B.lost - 1);
   if (isFriend(u.team) && (u.squad === PL.squad || (by && by.isPlayer) || Math.random() < 0.4)) feed((by && !by.isPlayer ? clsName(by.cls) : 'Вы') + ' спас бойца (' + clsName(u.cls) + '): +' + hp, 'me');
 }
+function bleedUI() {
+  let el = $('bleedTag'); if (!el) { el = document.createElement('div'); el.id = 'bleedTag'; el.textContent = 'КРОВОТЕЧЕНИЕ — ПЕРЕВЯЖИТЕСЬ'; document.getElementById('hud').appendChild(el); }
+  const on = PL.bleed > 0 && PL.alive && !PL.downed; el.hidden = !on; const mb = $('bMed'); if (mb) mb.classList.toggle('alert', on);
+}
+// упор оружия на укрытии: верх стенки/мешков/бруствера на уровне груди прямо перед стволом
+HOOK.restAt = function () {
+  const fx = -Math.sin(P.yaw), fz = -Math.cos(P.yaw), ey = terrainH(P.x, P.z) + P.eye;
+  for (const d of [0.45, 0.7]) {
+    const x = P.x + fx * d, z = P.z + fz * d;
+    const th = terrainH(x, z); if (th > ey - 0.45 && th < ey - 0.08) return true;
+    for (const cv of covers) {
+      const dx = x - cv.c.x, dz = z - cv.c.z; if (dx * dx + dz * dz > 36) continue;
+      const lx = dx * cv.u.x + dz * cv.u.z, lz = dx * cv.n.x + dz * cv.n.z;
+      if (lx < cv.mn[0] - 0.05 || lx > cv.mx[0] + 0.05 || lz < cv.mn[2] - 0.12 || lz > cv.mx[2] + 0.12) continue;
+      const top = cv.c.y + cv.mx[1]; if (top > ey - 0.62 && top < ey - 0.06) return true;
+    }
+  }
+  return false;
+};
 function hurtPlayer(dmg, from) {
   dmg *= dmgK(PL.team);
   if (!PL.alive || !B.active || (B.match && (PL.protT > B.t || B.match.phase !== 'live'))) return;
   if (PL.downed) { PL.hp = 0; playerDie(); return; }
   PL.hp -= dmg; PL.lastHit = B.t; SS.suppress(0.5);
+  // кровотечение (как в Squad): идёт, пока не перевяжешься или не перевяжет санитар
+  if ((!B.match || ADVM()) && !PL.robot && dmg >= 10 && PL.hp > 0) { const was = PL.bleed || 0; PL.bleed = Math.min(3, was + dmg / 30); if (!was) feed('Кровотечение! Перевяжитесь (аптечка) или зовите санитара', 'bad'); bleedUI(); }
   if (S.vibro && navigator.vibrate) { try { navigator.vibrate(dmg > 30 ? 70 : 35); } catch (e) { /* ignore */ } }
   B.dmgA = Math.min(1, B.dmgA + dmg / 45);
   SHAKE.a += 0.02;
@@ -2170,7 +2192,7 @@ function doHeal(u, dt) {
     else if (!pt.isPlayer && !pt.alive && canRevive(pt)) reviveUnit(pt, amt, u);
     else if (!pt.isPlayer && !pt.alive && ADVM()) { /* поздно: не поднять — боец возродится */ }
     else if (!pt.isPlayer && !pt.alive) { pt.stab = true; if (isFriend(pt.team)) feed(clsName(u.cls) + ' остановил кровь (' + clsName(pt.cls) + '). Тащите его в медпункт', 'me'); }
-    else if (pt.isPlayer) { PL.hp = Math.min(100, PL.hp + amt); PL.calledMedic = false; feed(clsName(u.cls) + ' перевязал вас: +' + amt, 'me'); }
+    else if (pt.isPlayer) { PL.hp = Math.min(100, PL.hp + amt); PL.bleed = 0; bleedUI(); PL.calledMedic = false; feed(clsName(u.cls) + ' перевязал вас: +' + amt, 'me'); }
     else { pt.hp = Math.min(100, pt.hp + amt); if (pt.squad === PL.squad || Math.random() < 0.3) feed(clsName(u.cls) + ' перевязал бойца (' + clsName(pt.cls) + ')'); }
     pt.healer = null; u.patient = null; u.state = 'pos';
     if (u.home) sendTo(u, u.home, 0.5);
@@ -3480,7 +3502,7 @@ function matchLoadout() {
 function respawnPlayer() {
   const M = B.match, p = pickSpawn(B.side), c = arenaCenter();
   P.x = p.x; P.z = p.z; P.yaw = faceYaw(c.x - p.x, c.z - p.z); P.pitch = 0; P.stance = 0; P.eye = 1.62; P.jy = 0; P.vy = 0; P.lean = 0;
-  PL.alive = true; PL.hp = 100; PL.downed = false; PL.revives = 0; PL.protT = B.t + 3; PL.lastHit = -99;
+  PL.alive = true; PL.hp = 100; PL.bleed = 0; PL.downed = false; PL.revives = 0; PL.protT = B.t + 3; PL.lastHit = -99;
   HOOK.dead = false; HOOK.speedMul = 1; HOOK.camRoll = 0; HOOK.camDY = 0; B.spect = false; B.deadT = 0; B.diedShown = false; B.dmgA = 0;
   B.loadout = M.load0.slice(); PL.kit = Math.max(PL.kit, 1); updateMedBtn();
   RIFLES.forEach((r) => { const t = TUR[r.id]; if (t.mags != null) t.mags = magDefault(r); t.ammo = r.mag; });
@@ -3902,7 +3924,7 @@ function advRespawn() {
   const o = opts.find((q) => q.id === M.spSel) || fwd || opts[0];
   const p = spawnAround(o.pos, B.side, o.i != null ? 10 : o.id === 'rally' ? 1.8 : 0, o.i != null ? 28 : o.id === 'rally' ? 4.5 : 14);
   P.x = p.x; P.z = p.z; P.stance = 0; P.eye = 1.62; P.jy = 0; P.vy = 0; P.lean = 0;
-  PL.alive = true; PL.hp = 100; PL.downed = false; PL.revives = 0; PL.protT = B.t + 3; PL.lastHit = -99; PL.incapC = false; PL.healer = null; PL.calledMedic = false;
+  PL.alive = true; PL.hp = 100; PL.bleed = 0; PL.downed = false; PL.revives = 0; PL.protT = B.t + 3; PL.lastHit = -99; PL.incapC = false; PL.healer = null; PL.calledMedic = false;
   HOOK.dead = false; HOOK.speedMul = 1; HOOK.camRoll = 0; HOOK.camDY = 0; B.spect = false; B.deadT = 0; B.diedShown = false; B.dmgA = 0;
   advLoadout(M.role);
   const tg = advAttPos(B.side); P.yaw = faceYaw(tg.x - p.x, tg.z - p.z); P.pitch = 0;
@@ -3995,7 +4017,7 @@ function advTick(dt) {
     const bl = (d) => (d >= 4 ? 2 : d >= 2 ? 1 : 0); M.tk.r = Math.max(0, M.tk.r - bl(oh - or)); M.tk.h = Math.max(0, M.tk.h - bl(or - oh));
   }
   for (const u of units) if (u.alive && u.hp < 100 && B.t - (u.hitT || -99) > 10) u.hp = Math.min(100, u.hp + 3 * dt);
-  if (PL.alive && !PL.downed && PL.hp < 100 && B.t - PL.lastHit > 10) PL.hp = Math.min(100, PL.hp + 3 * dt);
+  if (PL.alive && !PL.downed && !(PL.bleed > 0) && PL.hp < 100 && B.t - PL.lastHit > 10) PL.hp = Math.min(100, PL.hp + 3 * dt);
   if (M.uavT > B.t && (M.uavAcc = (M.uavAcc || 0) + dt) > 0.5) { M.uavAcc = 0; for (const u of units) if (u.alive && u.team === foe) share(me, u, null); }
   if (M.role === 'lead' && PL.alive && B.t > M.strikeT) { M.strikeT = B.t + 150; if (M.strikes < 2) { M.strikes++; mPop('Миномёты готовы: удар по точке прицела — кнопка «УДАР»', 'st'); } }
   // конец боя
@@ -4218,7 +4240,7 @@ HOOK.medkit = function () {
   if (!B.active || !PL.alive || PL.robot) return;
   if (PL.kit > 0 && !PL.downed) {
     const near = units.some((u) => u.team === PL.team && u.pos.distanceTo(PL.pos) < 3.2 && ((!u.alive && u.down && !u.dead && !u.evac) || (u.alive && u.hp < 90)));
-    if (near || PL.hp < 100) { if (SS.startAction) { if (!SS.startAction('bandage', near ? 3.2 : 2.6, () => { if (PL.alive && !PL.downed) medkitNow(); }, 0.92)) feed('Сначала закончите перезарядку / действие', 'me'); return; } }
+    if (near || PL.hp < 100 || PL.bleed > 0) { if (SS.startAction) { if (!SS.startAction('bandage', near ? 3.2 : 2.6, () => { if (PL.alive && !PL.downed) medkitNow(); }, 0.92)) feed('Сначала закончите перезарядку / действие', 'me'); return; } }
   }
   medkitNow();
 };
@@ -4232,7 +4254,7 @@ function medkitNow() {
     const w = units.filter((u) => u.team === PL.team && u.alive && u.hp < 90 && u.pos.distanceTo(PL.pos) < 3.2).sort((a, b) => a.hp - b.hp)[0];
     if (w) { const a = medic ? 25 : 10; PL.kit--; w.hp = Math.min(100, w.hp + a); B.healed++; feed('Вы перевязали бойца (' + clsName(w.cls) + '): +' + a, 'me'); updateMedBtn(); return; }
   }
-  if (PL.kit > 0 && PL.hp < 100) { PL.kit--; PL.hp = Math.min(100, PL.hp + 25); feed('Вы перевязались: +25', 'me'); }
+  if (PL.kit > 0 && (PL.hp < 100 || PL.bleed > 0)) { PL.kit--; PL.hp = Math.min(100, PL.hp + 25); feed(PL.bleed > 0 ? 'Кровотечение остановлено, +25' : 'Вы перевязались: +25', 'me'); PL.bleed = 0; bleedUI(); }
   else if (PL.hp < 100) { PL.calledMedic = false; PL.hp = Math.min(PL.hp, 69); feed('Санитара! — зовёте помощь'); }
   else if (medic) feed('Рядом нет раненых — подойдите вплотную (3 м)');
   updateMedBtn();
@@ -4437,6 +4459,7 @@ HOOK.onVision = function (m) {
 
 /* ================= ход боя ================= */
 function clearBattle() {
+  PL.bleed = 0; bleedUI();
   if (B.mBounds) { scene.remove(B.mBounds); B.mBounds = null; }
   if (B.match && B.match.rally) killRally(null);
   B.match = null; B.skill = null; B.mspots = null; document.body.classList.remove('match', 'adv'); if (MUI.dep) MUI.dep.hidden = true; if (MUI.give) MUI.give.hidden = true; if (MUI.sqr) MUI.sqr.hidden = true; { const e = $('bRally'); if (e) e.hidden = true; }
@@ -4488,7 +4511,7 @@ function startBattle() {
   HOOK.playerTeam = B.side;
   fieldGroup.visible = true; SS.setRangeVisible(false);
   const R = roleOf();
-  PL.team = B.side; PL.robot = B.side === 'r' && !B.pvp; PL.alive = true; PL.hp = 100; PL.lastHit = -99; PL.kit = PL.robot ? 0 : (R.kits || 1); PL.gren = R.gren || 0; PL.calledMedic = false; PL.healer = null; PL.firedT = -99; PL.squad = null; PL.downed = false;
+  PL.team = B.side; PL.robot = B.side === 'r' && !B.pvp; PL.alive = true; PL.hp = 100; PL.bleed = 0; PL.lastHit = -99; PL.kit = PL.robot ? 0 : (R.kits || 1); PL.gren = R.gren || 0; PL.calledMedic = false; PL.healer = null; PL.firedT = -99; PL.squad = null; PL.downed = false;
   B.artLeft = R.art || 3;
   P.robot = PL.robot;
   if (PL.robot) { PL.Z = {}; for (const z in PZ_DEF) PL.Z[z] = { armor: PZ_DEF[z][0], hp: PZ_DEF[z][1], max: PZ_DEF[z][1], int: 1 }; }
@@ -4742,7 +4765,7 @@ function endBattle(win, why, final) {
 $('endAgain').addEventListener('click', () => { $('endScr').hidden = true; startBattle(); SS.setAim('hip'); });
 $('endMenu').addEventListener('click', () => { $('endScr').hidden = true; SS.openMenu(); });
 $('endWatch').addEventListener('click', () => {
-  if (B.pts && !B.over) { $('endScr').hidden = true; const sp = B.wm[B.side]; B.tk[B.side] -= 5; PL.alive = true; PL.hp = 100; PL.downed = false; HOOK.dead = false; HOOK.speedMul = 1; HOOK.camRoll = 0; HOOK.camDY = 0; B.spect = false; B.diedShown = false; B.deadT = 0; P.x = sp[0] + gauss() * 6; P.z = sp[1] + (B.side === 'h' ? 8 : -8); P.stance = 0; P.eye = PL.robot ? 2.15 : 1.62; P.yaw = B.side === 'h' ? 0 : Math.PI; if (PL.robot) { for (const z in PL.Z) { PL.Z[z].hp = PL.Z[z].max; PL.Z[z].int = 1; } } resupply(); SS.setAim('hip'); feed('Вы снова в бою (−5 билетов)', 'me'); return; }
+  if (B.pts && !B.over) { $('endScr').hidden = true; const sp = B.wm[B.side]; B.tk[B.side] -= 5; PL.alive = true; PL.hp = 100; PL.bleed = 0; PL.downed = false; HOOK.dead = false; HOOK.speedMul = 1; HOOK.camRoll = 0; HOOK.camDY = 0; B.spect = false; B.diedShown = false; B.deadT = 0; P.x = sp[0] + gauss() * 6; P.z = sp[1] + (B.side === 'h' ? 8 : -8); P.stance = 0; P.eye = PL.robot ? 2.15 : 1.62; P.yaw = B.side === 'h' ? 0 : Math.PI; if (PL.robot) { for (const z in PL.Z) { PL.Z[z].hp = PL.Z[z].max; PL.Z[z].int = 1; } } resupply(); SS.setAim('hip'); feed('Вы снова в бою (−5 билетов)', 'me'); return; }
   $('endScr').hidden = true; B.spect = true; HOOK.camRoll = 0; HOOK.camDY = 0;
   P.x = 0; P.z = HILL.cz - 60; P.eye = 3; P.yaw = 0; P.pitch = -0.05;
 });
@@ -4766,6 +4789,12 @@ HOOK.update = function (dt, sdt) {
   if (!B.active || B.freeze) { if (units.length) renderUnits(dt); return; }
   if (!$('menu').hidden) { renderUnits(0); return; }
   B.t += dt;
+  if (PL.bleed > 0 && PL.alive && !PL.downed) {   // потеря крови
+    PL.hp -= PL.bleed * 0.6 * dt; B.dmgA = Math.max(B.dmgA, 0.12 + 0.1 * Math.sin(B.t * 3));
+    if (PL.bleed < 0.5) PL.bleed = Math.max(0, PL.bleed - dt * 0.01);
+    if (PL.hp <= 0) { PL.hp = 0; feed('Вы потеряли сознание от потери крови', 'bad'); playerDown(); }
+    if ((B.blT = (B.blT || 0) - dt) <= 0) { B.blT = 1; bleedUI(); }
+  }
   const gy = terrainH(P.x, P.z);
   PL.vel.set((P.x - PL.pos.x) / Math.max(dt, 1e-3), 0, (P.z - PL.pos.z) / Math.max(dt, 1e-3));
   PL.pos.set(P.x, gy, P.z);

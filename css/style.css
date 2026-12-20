@@ -422,3 +422,7 @@ body.adv #sqPanel .sqh.cap,body.adv #sqPanel .cap,body.adv #sqPanel [data-c^="go
 #sqRow i s{position:absolute;left:0;right:0;top:15px;font:500 8px/9px var(--f-mono);text-decoration:none;color:#aaa}
 @keyframes sqb{50%{opacity:.45}}
 body.aiming #sqRow{opacity:0}
+
+#bleedTag{position:absolute;left:50%;top:22%;transform:translateX(-50%);color:#ff6a5a;font:700 12px/1 system-ui,sans-serif;letter-spacing:.06em;background:rgba(40,0,0,.45);padding:5px 10px;border-radius:12px;pointer-events:none;animation:bleedP 1.2s ease-in-out infinite}
+@keyframes bleedP{50%{opacity:.45}}
+#bMed.alert{box-shadow:0 0 0 2px #ff5a4a,0 0 12px rgba(255,80,60,.7)}
