@@ -224,7 +224,15 @@ RIFLES.push(
 RIFLES.push({ id: 'rpgs', name: 'РПГ-26 «Дым»', full: 'Одноразовый гранатомёт с дымовой гранатой', org: 'RU', type: 'rocket', smoke: true, cal: 'дымовая граната · завеса 30 м', mv: 117, bc: 0.1, g: 2600, sh: 0, mag: 1, recoil: 0.5, sg: 0, scope: 'pgo', disp: 1.2, look: 'rpg' });
 RIFLES.push({ id: 'm82', name: 'Миномёт 82 мм', full: 'Батальонный миномёт', org: 'RU', type: 'mortar', mounted: true, cal: 'осколочная мина 3,1 кг', mv: 211, bc: 1, g: 3100, sh: 0, mag: 1, cycle: 3, recoil: 0, sg: 0, scope: 'iron_ak', disp: 0, look: 'm82' });
 RIFLES.push({ id: 'kord', name: '«Корд» 12,7', full: 'Станковый крупнокалиберный пулемёт', org: 'RU', type: 'auto', mounted: true, cal: '12,7×108 · Б-32, 48 г', mv: 820, bc: 0.33, g: 48, sh: 0.1, mag: 150, rpm: 650, recoil: 0.18, sg: 1.8, scope: 'iron_kord', disp: 0.55, look: 'kord' });
+// оружие техники: КПВТ и спаренный ПКТ (БТР-80), «Корд» на турели «Тигра». Модель в руках не показывается — только прицел
+RIFLES.push(
+  { id: 'kpvt', name: 'КПВТ 14,5', full: 'Крупнокалиберный пулемёт Владимирова (БТР-80)', org: 'RU', type: 'auto', mounted: true, veh: true, alt: 'pkt', cal: '14,5×114 · Б-32, 64 г', mv: 1000, bc: 0.62, g: 64, sh: 0.05, mag: 50, mags0: 9, rpm: 580, recoil: 0.14, sg: 2.0, scope: 'pp61', disp: 0.42, look: 'kord', rel: 7.5 },
+  { id: 'pkt', name: 'ПКТ 7,62', full: 'Спаренный пулемёт Калашникова танковый', org: 'RU', type: 'auto', mounted: true, veh: true, alt: 'kpvt', cal: '7,62×54R · ЛПС, 9,6 г', mv: 855, bc: 0.19, g: 9.6, sh: 0.05, mag: 250, mags0: 7, rpm: 700, recoil: 0.05, sg: 1.5, scope: 'pp61', disp: 0.5, look: 'kord', rel: 6 },
+  { id: 'kordv', name: '«Корд» 12,7', full: 'Крупнокалиберный пулемёт на турели «Тигра»', org: 'RU', type: 'auto', mounted: true, veh: true, cal: '12,7×108 · Б-32, 48 г', mv: 820, bc: 0.33, g: 48, sh: 0.05, mag: 150, mags0: 3, rpm: 650, recoil: 0.16, sg: 1.8, scope: 'vk3', disp: 0.55, look: 'kord', rel: 6 },
+);
 Object.assign(SCOPES, {
+  pp61: { id: 'pp61', name: 'ПП-61АМ 2,6×', veh: true, min: 2.6, max: 2.6, unit: 'thou', click: 0.5, maxW: 0, drumMax: 20, ret: 'pp61' },
+  vk3:  { id: 'vk3',  name: 'Оптический 3×', veh: true, min: 3, max: 3, unit: 'thou', click: 0.5, maxW: 0, drumMax: 15, ret: 'vk3' },
   reddot: { id: 'reddot', name: 'Коллиматор', iron: true, dot: true, min: 1, max: 1, unit: 'thou', click: 0.5, maxW: 0, drumMax: 10, fov: 46 },
   holosight: { id: 'holosight', name: 'Голографический', iron: true, dot: true, holo: true, min: 1, max: 1, unit: 'thou', click: 0.5, maxW: 0, drumMax: 10, fov: 46 },
   acog: { id: 'acog', name: 'ACOG 4×', min: 4, max: 4, unit: 'thou', click: 0.5, maxW: 0, drumMax: 8, ret: 'acog' },
@@ -1841,7 +1849,7 @@ function setAim(mode) {
 function updateAimUI() {
   const m = AIM.mode, sc = curScope();
   const mortar = curRifle().type === 'mortar';
-  $('tur').hidden = (m !== 'scope' || !!sc.rocket) && !mortar;
+  $('tur').hidden = (m !== 'scope' || !!sc.rocket || !!sc.veh) && !mortar;
   $('tur').classList.toggle('iron', !!sc.iron || mortar);
   if (HOOK.aimUI) HOOK.aimUI(m);
   $('bBreath').hidden = m !== 'scope' || !!P.robot;
@@ -1910,14 +1918,15 @@ function updateWeaponUI() {
 }
 function ammoText(rf, st) { return rf.type === 'rocket' ? st.ammo + ' + ' + (st.reserve == null ? '∞' : st.reserve) : st.ammo + '/' + rf.mag + (st.mags != null ? ' · ' + st.mags : ''); }
 // переводчик огня: одиночный / автоматический (как в Squad/Arma); у ПКМ — только автомат
-const canSel = (rf) => rf.type === 'auto' && !rf.mounted && rf.org !== 'BOT' && rf.id !== 'pkm';
+const canSel = (rf) => (rf.type === 'auto' && !rf.mounted && rf.org !== 'BOT' && rf.id !== 'pkm') || !!rf.alt;
 function toggleFireMode() {
   const rf = curRifle(), st = curTur(); if (!canSel(rf) || HOOK.dead) return;
+  if (rf.alt) { if (HOOK.vehGunSwap) HOOK.vehGunSwap(); return; }   // БТР: КПВТ ⇄ ПКТ
   st.one = !st.one; sfx('click', 0.7); sfx('gear1', 0.3, 0.03); VM.selT = 1;
   if (HOOK.toast) HOOK.toast(st.one ? 'Переводчик: одиночный огонь' : 'Переводчик: автоматический огонь');
   updateWeaponUI(); updateModeBtn();
 }
-function updateModeBtn() { const b = $('bMode'); if (!b) return; const rf = curRifle(); b.hidden = !canSel(rf); if (!b.hidden) { $('modeTxt').textContent = curTur().one ? 'ОДИН.' : 'АВТ.'; b.classList.toggle('on', !curTur().one); } }
+function updateModeBtn() { const b = $('bMode'); if (!b) return; const rf = curRifle(); b.hidden = !canSel(rf); if (!b.hidden && rf.alt) { $('modeTxt').textContent = rf.id === 'kpvt' ? 'КПВТ' : 'ПКТ'; b.classList.toggle('on', rf.id === 'kpvt'); return; } if (!b.hidden) { $('modeTxt').textContent = curTur().one ? 'ОДИН.' : 'АВТ.'; b.classList.toggle('on', !curTur().one); } }
 let wlT = 0;
 function weaponChoices() {
   const l = HOOK.weapons ? HOOK.weapons() : null; if (l) return l;
@@ -1966,7 +1975,7 @@ function reload() {
   if (st.mags === 0) { if (HOOK.noAmmo) HOOK.noAmmo(); return; }
   if (VM.act) return;
   VM.empty = st.ammo <= 0;
-  reloadT = rf.type === 'rocket' ? 3.6 : rf.id === 'pkm' ? 5.5 : rf.type === 'auto' ? (VM.empty ? 2.7 : 2.2) : rf.semi ? 2.8 : 3.2;
+  reloadT = rf.rel ? rf.rel : rf.type === 'rocket' ? 3.6 : rf.id === 'pkm' ? 5.5 : rf.type === 'auto' ? (VM.empty ? 2.7 : 2.2) : rf.semi ? 2.8 : 3.2;
   reloadDur = reloadT; VM.evs = reloadEvents(rf, VM.empty);
   if (AIM.mode !== 'hip' && rf.type !== 'rocket') setAim('hip');
   updateWeaponUI();
@@ -2019,7 +2028,7 @@ function fire() {
   const q = camera.quaternion;
   const dir = new V3(0, 0, -1).applyQuaternion(q), up = new V3(0, 1, 0).applyQuaternion(q), right = new V3(1, 0, 0).applyQuaternion(q);
   const origin = camera.position.clone().addScaledVector(up, -rf.sh).addScaledVector(dir, 0.5);
-  const hipK = AIM.mode === 'hip' ? (rf.type === 'sniper' ? 3 : 1.6) * (LASER.on ? 0.65 : 1) : 1;
+  const hipK = AIM.mode === 'hip' && !rf.veh ? (rf.type === 'sniper' ? 3 : 1.6) * (LASER.on ? 0.65 : 1) : 1;
   const disp = rf.disp * hipK * (rf.type === 'auto' && P.stance === 2 ? 0.6 : 1) * 0.001 * (HOOK.dispMul || 1);
   if (S.vibro && navigator.vibrate) { try { navigator.vibrate(rf.type === 'auto' ? 7 : 18); } catch (e) { /* ignore */ } }
   const d = dir.clone();
@@ -2037,7 +2046,7 @@ function fire() {
   d.applyAxisAngle(right, el); d.applyAxisAngle(up, -wd);
   const mv = mvNow(rf) + gauss() * 2.5;
   const auto = rf.type === 'auto';
-  const tr = S.tracers && (!auto || STATS.shots % (rf.id === 'pkm' ? 2 : 3) === 0) ? 0xff9a3c : 0;
+  const tr = S.tracers && (!auto || STATS.shots % (rf.id === 'pkm' || rf.id === 'kpvt' ? 2 : 3) === 0) ? (rf.veh ? 0xff5a26 : 0xff9a3c) : 0;
   const b = spawnBullet({ team: HOOK.playerTeam || 'h', player: true, rf, origin, dir: d, mv, tracer: tr, aim: aimedTarget(origin, dir), aimDir: dir });
   // отдача, звук, вспышка
   const sk = stOf().kick * rf.recoil;
@@ -2048,7 +2057,7 @@ function fire() {
   else sndShot(clamp(0.55 + rf.recoil * 0.25, 0.45, 1), auto);
   // мощь оружия: тряска и пороховой дым у дула
   SHAKE.a += (auto ? 0.0025 : 0.006) + rf.recoil * (auto ? 0.002 : 0.006);
-  if (rf.type !== 'rocket') ejectCasing();
+  if (rf.type !== 'rocket' && !rf.veh) ejectCasing();
   BRL.n++; BRL.last = simT; PUNCH = Math.min(1.5, PUNCH + (auto ? 0.35 : 1) * (0.5 + rf.recoil * 0.5));
   if (!rf.silent) { const mz2 = camera.position.clone().addScaledVector(dir, 1.6).addScaledVector(up, -0.12); fxPuff(mz2, 0xe2ddd2, 0.12, 0.9 + rf.recoil * 0.6, 0.9, dir.clone().multiplyScalar(2.2), 0.22); }
   if (!rf.silent && (!auto || STATS.shots % 3 === 0)) { const mz = camera.position.clone().addScaledVector(dir, 1.4).addScaledVector(up, -0.15); fxPuff(mz, 0xd8d4cc, 0.15, 0.9 + rf.recoil * 0.4, 1.2, dir.clone().multiplyScalar(1.5).add(new V3(0, 0.4, 0)), 0.35); }
@@ -2739,6 +2748,7 @@ function applyCamera(dt) {
   if (U.bip) U.bip.forEach((q) => { q.rotation.x = -1.35 * REST.bip; q.rotation.z = q.userData.sd * 0.25 * REST.bip; });
   if (VM.selT > 0) { VM.selT = Math.max(0, VM.selT - dt * 4); rifleHolder.rotation.z -= Math.sin(VM.selT * Math.PI) * 0.05; }
   if (AIM.mode === 'scope' && sc.iron && !sc.dot && U.sightY == null) rifleHolder.visible = AIM.blend < 0.8;
+  if (rf.veh) rifleHolder.visible = false;   // наводчик техники: только прицел
 }
 
 /* ---------------- окружение ---------------- */
@@ -3056,15 +3066,68 @@ function drawIronSights(W, H) {
   }
   o.restore();
 }
+// прицел наводчика техники. Без оптики — экранная марка по оси ствола; в оптике — сетка ПП-61АМ (БТР-80) или 3× («Тигр»)
+function drawVehSight(W, H, k, sc) {
+  const rf = curRifle(), st = curTur(), cx = W / 2, cy = H / 2, scope = AIM.mode === 'scope';
+  const base = stdElev(rf, 100), T = UNIT.thou / 0.001;
+  const mark = (D) => (stdElev(rf, D) - base) * 1000;
+  o.save(); o.textAlign = 'center'; o.textBaseline = 'middle';
+  if (!scope) {
+    // экранная марка: перекрестие с разрывом, шкала дальности под центром, отметки упреждения
+    const c = 'rgba(160,255,150,.95)', sh = 'rgba(0,0,0,.65)', g = 7 * OVD, L = 30 * OVD;
+    const seg = (x1, y1, x2, y2, w) => { o.lineWidth = (w || 1.6) * OVD + 2 * OVD; o.strokeStyle = sh; o.beginPath(); o.moveTo(x1, y1); o.lineTo(x2, y2); o.stroke(); o.lineWidth = (w || 1.6) * OVD; o.strokeStyle = c; o.beginPath(); o.moveTo(x1, y1); o.lineTo(x2, y2); o.stroke(); };
+    seg(cx - L - g, cy, cx - g, cy, 2); seg(cx + g, cy, cx + L + g, cy, 2); seg(cx, cy - L - g, cx, cy - g, 2); seg(cx, cy + g, cx, cy + g + L * 0.5, 1.4);
+    o.fillStyle = c; o.beginPath(); o.arc(cx, cy, 1.6 * OVD, 0, TAU); o.fill();
+    for (let i = 1; i <= 2; i++) { const x = i * 10 * T * k; if (x < 40 * OVD) continue; seg(cx - x, cy - 3 * OVD, cx - x, cy + 3 * OVD, 1.2); seg(cx + x, cy - 3 * OVD, cx + x, cy + 3 * OVD, 1.2); }
+  } else {
+    // окуляр: чёрное поле, светлый круг, сетка
+    const R = Math.min(W, H) * 0.46;
+    o.fillStyle = '#000'; o.fillRect(0, 0, W, H);
+    o.globalCompositeOperation = 'destination-out'; o.beginPath(); o.arc(cx, cy, R, 0, TAU); o.fill(); o.globalCompositeOperation = 'source-over';
+    const vg = o.createRadialGradient(cx, cy, R * 0.72, cx, cy, R); vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,0,0,.9)'); o.fillStyle = vg; o.beginPath(); o.arc(cx, cy, R, 0, TAU); o.fill();
+    o.fillStyle = 'rgba(150,200,120,.05)'; o.beginPath(); o.arc(cx, cy, R, 0, TAU); o.fill();
+    o.save(); o.beginPath(); o.arc(cx, cy, R, 0, TAU); o.clip();
+    o.strokeStyle = o.fillStyle = 'rgba(10,10,10,.95)'; o.lineWidth = 1.3 * OVD; o.font = 10 * OVD + 'px sans-serif';
+    const E = R / k + 5;
+    if (sc.ret === 'pp61') {
+      // центральный угольник, шкала боковых поправок через 5 тыс., шкалы дальности: слева КПВТ, справа ПКТ
+      o.lineWidth = 1.8 * OVD; o.beginPath(); o.moveTo(cx - 3 * T * k, cy + 3.5 * T * k); o.lineTo(cx, cy); o.lineTo(cx + 3 * T * k, cy + 3.5 * T * k); o.stroke();
+      o.lineWidth = 1.2 * OVD; line(cx, cy, k, -E, 0, -8 * T, 0); line(cx, cy, k, 8 * T, 0, E, 0); line(cx, cy, k, 0, -E, 0, -6 * T);
+      for (let i = 5; i <= 40; i += 5) { const h = i % 10 ? 1.2 : 2.2; line(cx, cy, k, i * T, -h * T, i * T, 0); line(cx, cy, k, -i * T, -h * T, -i * T, 0); if (i % 10 === 0) { label(cx, cy, k, i * T, -4.2 * T, String(i / 10 | 0), 9); label(cx, cy, k, -i * T, -4.2 * T, String(i / 10 | 0), 9); } }
+      const scale = (w, x0, ds, side) => { const r = RIFLES.find((q) => q.id === w) || rf, b0 = stdElev(r, 100); ds.forEach((D) => { const y = (stdElev(r, D) - b0) * 1000; const big = D % 400 === 0 || D % 500 === 0; line(cx, cy, k, x0, y, x0 + side * (big ? 4 : 2) * T, y); if (big) label(cx, cy, k, x0 + side * 7 * T, y, String(D / 100), 9); }); line(cx, cy, k, x0, 0, x0, (stdElev(r, ds[ds.length - 1]) - b0) * 1000); };
+      o.lineWidth = rf.id === 'kpvt' ? 1.6 * OVD : 1 * OVD; scale('kpvt', -12 * T, [200, 400, 600, 800, 1000, 1200, 1400, 1600, 1800, 2000], -1);
+      o.lineWidth = rf.id === 'pkt' ? 1.6 * OVD : 1 * OVD; scale('pkt', 12 * T, [200, 300, 400, 500, 600, 700, 800, 1000, 1200, 1500], 1);
+      o.font = '600 ' + 9 * OVD + 'px sans-serif'; label(cx, cy, k, -14 * T, -8 * T, 'КПВТ', 9); label(cx, cy, k, 14 * T, -8 * T, 'ПКТ', 9);
+    } else {
+      // «Корд»: перекрестие, дальномерные риски по высоте 1,7 м, шкала дальности по центру
+      line(cx, cy, k, -E, 0, -2 * T, 0); line(cx, cy, k, 2 * T, 0, E, 0); line(cx, cy, k, 0, -E, 0, -2 * T);
+      [400, 600, 800, 1000, 1200, 1500].forEach((D) => { const y = mark(D); line(cx, cy, k, -1.5 * T, y, 1.5 * T, y); label(cx, cy, k, 3.4 * T, y, String(D / 100), 9); });
+      line(cx, cy, k, 0, 2 * T, 0, mark(1500));
+      for (let i = 5; i <= 30; i += 5) { line(cx, cy, k, i * T, -1.4 * T, i * T, 1.4 * T); line(cx, cy, k, -i * T, -1.4 * T, -i * T, 1.4 * T); }
+      o.fillStyle = 'rgba(255,70,40,.9)'; o.beginPath(); o.arc(cx, cy, 1.5 * OVD, 0, TAU); o.fill();
+    }
+    o.restore();
+  }
+  // табло: оружие и патроны (без оптики — на панели оружия)
+  if (scope) {
+  const tx = rf.name + '   ' + (reloadT > 0 ? 'ПЕРЕЗАРЯДКА' : st.ammo + '/' + rf.mag + (st.mags != null ? ' · ' + st.mags : '')) + (scope ? '   ' + sc.name : '');
+  o.font = '600 ' + 11 * OVD + 'px monospace'; const tw = o.measureText(tx).width + 22 * OVD, ty = H - 18 * OVD;
+  o.fillStyle = 'rgba(6,10,6,.6)'; o.beginPath(); rrPath(cx - tw / 2, ty - 10 * OVD, tw, 20 * OVD, 10 * OVD); o.fill();
+  o.fillStyle = reloadT > 0 ? 'rgba(255,140,90,.97)' : 'rgba(170,255,150,.97)'; o.fillText(tx, cx, ty);
+  }
+  o.restore();
+}
 function drawOverlay() {
   const W = ov.width, H = ov.height;
   o.clearRect(0, 0, W, H);
   const k = mrPx();
   const isc = curScope();
   const v3 = vm3d();
-  if (AIM.mode === 'scope' && isc.iron && isc.dot) { if (v3) drawDot(W, H); else drawCollimator(W, H); }
+  if (curRifle().veh && !BCAM.b) drawVehSight(W, H, k, isc);
+  else if (AIM.mode === 'scope' && isc.iron && isc.dot) { if (v3) drawDot(W, H); else drawCollimator(W, H); }
   else if (AIM.mode === 'scope' && isc.iron && !v3) drawIronSights(W, H);
-  if (AIM.mode === 'scope' && isc.iron) {
+  if (curRifle().veh && !BCAM.b) { /* прицел техники уже нарисован */ }
+  else if (AIM.mode === 'scope' && isc.iron) {
     // открытый прицел: только лёгкое затемнение краёв
     const vg = o.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.35, W / 2, H / 2, Math.max(W, H) * 0.7);
     vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,0,0,' + ((isc.dot ? 0.18 : 0.3) * AIM.blend).toFixed(3) + ')'); o.fillStyle = vg; o.fillRect(0, 0, W, H);
@@ -3304,7 +3367,7 @@ const FPSC = { n: 0, t: 0, el: null };
 let VEHTP = false;
 function vehCamApply(dt) {
   const m = HOOK.vehCam ? HOOK.vehCam(camera, dt) : '';
-  if (m === 'tp') { rifleHolder.visible = false; VEHTP = true; } else if (VEHTP) { VEHTP = false; rifleHolder.visible = AIM.mode === 'hip'; }
+  if (m === 'tp') { rifleHolder.visible = false; VEHTP = true; } else if (VEHTP) { VEHTP = false; rifleHolder.visible = AIM.mode === 'hip' && !curRifle().veh; }
 }
 function loop(now) {
   requestAnimationFrame(loop);
