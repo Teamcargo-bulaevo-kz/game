@@ -264,14 +264,14 @@ const WINDS = {
   moderate: { name: 'Умеренный', base: [3.5, 6.5] }, strong: { name: 'Сильный', base: [7, 11] }, random: { name: 'Случайный', base: [0, 11] },
 };
 const QUALITY = {
-  low:  { name: 'Низкая',  pr: 0.75, aa: false, grass: 3000,  terr: 150, bushes: 350, sh: 0 },
-  mid:  { name: 'Средняя', pr: 1.15, aa: false, grass: 6000,  terr: 200, bushes: 550, sh: 1024 },
-  high: { name: 'Высокая', pr: 1.6,  aa: true,  grass: 14000, terr: 256, bushes: 800, sh: 2048 },
+  low:  { name: 'Низкая',  pr: 1.1,  prMin: 0.85, aa: false, grass: 3000,  terr: 150, bushes: 350, sh: 0 },
+  mid:  { name: 'Средняя', pr: 1.6,  prMin: 1.15, aa: false, grass: 6000,  terr: 200, bushes: 550, sh: 1024 },
+  high: { name: 'Высокая', pr: 2.2,  prMin: 1.5,  aa: false, grass: 12000, terr: 256, bushes: 800, sh: 2048 },
 };
 
 /* ---------------- настройки ---------------- */
 const ROBOTS_ON = false;   // роботы временно скрыты: код на месте, в меню и боях не используются
-const DEF = { gmode: 'range', teamN: 6, nH: 18, nR: 6, scen: 'def', role: 'rifle', dynres: true, side: 'h', vibro: true, assist: true, rifle: 0, weather: 'clear', wind: 'moderate', mode: 'train', tracers: true, bcam: false, sound: true, mortars: true, foe: 'bot', dmgE: 5, dmgF: 5, sens: 1, sensS: 1, gyro: 'off', gyroS: 1, gyroInv: false, vol: 0.85, fov: 65, labels: true, shake: true, fps: false, cap30: false, quality: IS_TOUCH ? 'mid' : 'high', scopes: {} };
+const DEF = { gmode: 'range', teamN: 6, nH: 18, nR: 6, scen: 'def', role: 'rifle', dynres: true, sharp: true, side: 'h', vibro: true, assist: true, rifle: 0, weather: 'clear', wind: 'moderate', mode: 'train', tracers: true, bcam: false, sound: true, mortars: true, foe: 'bot', dmgE: 5, dmgF: 5, sens: 1, sensS: 1, gyro: 'off', gyroS: 1, gyroInv: false, vol: 0.85, fov: 65, labels: true, shake: true, fps: false, cap30: false, quality: IS_TOUCH ? 'mid' : 'high', scopes: {} };
 let S = Object.assign({}, DEF);
 try { const raw = localStorage.getItem('stepSniper'); if (raw) S = Object.assign({}, DEF, JSON.parse(raw)); } catch (e) { /* нет хранилища */ }
 if (!(S.rifle >= 0 && S.rifle < RIFLES.length)) S.rifle = 0;
@@ -363,7 +363,7 @@ function windAt(z, t) {
 /* ---------------- рендер ---------------- */
 let renderer;
 try {
-  renderer = new THREE.WebGLRenderer({ canvas: $('gl'), antialias: Q.aa, logarithmicDepthBuffer: true, powerPreference: 'high-performance' });
+  renderer = new THREE.WebGLRenderer({ canvas: $('gl'), antialias: Q.aa && S.sharp === false, powerPreference: 'high-performance', stencil: false });
 } catch (e) { showErr('WebGL недоступен в этом браузере. Откройте игру в Chrome.'); return; }
 renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, Q.pr));
 // цветокоррекция прямо в шейдерах материалов (без лишнего полноэкранного прохода):
@@ -383,13 +383,39 @@ THREE.ShaderChunk.tonemapping_pars_fragment = THREE.ShaderChunk.tonemapping_pars
   ' return max(color, 0.0);\n}');
 renderer.toneMapping = THREE.CustomToneMapping; renderer.toneMappingExposure = 1;
 if (Q.sh) { renderer.shadowMap.enabled = true; renderer.shadowMap.type = Q.sh > 1024 ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap; renderer.shadowMap.autoUpdate = false; }
+// без логарифмического буфера глубины (он отключал раннее отсечение пикселей на мобильных GPU):
+// мир — с ближней плоскостью 0,2 м, оружие в руках — отдельным проходом со своей глубиной
+const CAM_NEAR = 0.2, VML = 1;
+// повышение резкости (контрастно-адаптивное, как CAS): кадр рисуется в текстуру, затем подчёркиваются края
+const POST = { on: S.sharp !== false, rt: null, scene: null, cam: null, mat: null };
+{
+  POST.rt = new THREE.WebGLRenderTarget(4, 4, { minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, format: THREE.RGBAFormat, depthBuffer: true, stencilBuffer: false, generateMipmaps: false });
+  POST.mat = new THREE.ShaderMaterial({
+    uniforms: { t: { value: POST.rt.texture }, px: { value: new THREE.Vector2(1 / 4, 1 / 4) }, k: { value: 0.18 } }, depthTest: false, depthWrite: false,
+    vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
+    fragmentShader: 'uniform sampler2D t; uniform vec2 px; uniform float k; varying vec2 vUv;' +
+      'void main(){ vec3 c = texture2D(t, vUv).rgb;' +
+      ' vec3 n = texture2D(t, vUv + vec2(0.0, px.y)).rgb, s = texture2D(t, vUv - vec2(0.0, px.y)).rgb, e = texture2D(t, vUv + vec2(px.x, 0.0)).rgb, w = texture2D(t, vUv - vec2(px.x, 0.0)).rgb;' +
+      ' vec3 mn = min(c, min(min(n, s), min(e, w))), mx = max(c, max(max(n, s), max(e, w)));' +
+      ' vec3 amp = sqrt(clamp(min(mn, 1.0 - mx) / max(mx, vec3(1e-4)), 0.0, 1.0));' +
+      ' vec3 wg = -amp * k;' +
+      ' gl_FragColor = vec4(clamp((c + (n + s + e + w) * wg) / (1.0 + 4.0 * wg), 0.0, 1.0), 1.0); }',
+  });
+  POST.scene = new THREE.Scene(); POST.cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+  const q = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), POST.mat); q.frustumCulled = false; POST.scene.add(q);
+}
+function setRes(pr) {
+  renderer.setPixelRatio(pr); renderer.setSize(innerWidth, innerHeight, false);
+  { const v = renderer.getDrawingBufferSize(new THREE.Vector2()); POST.rt.setSize(v.x, v.y); POST.mat.uniforms.px.value.set(1 / v.x, 1 / v.y); }
+}
 const DR = { base: Math.min(window.devicePixelRatio || 1, Q.pr), pr: Math.min(window.devicePixelRatio || 1, Q.pr), acc: 0, n: 0, t: 0, frame: 0 };
-renderer.setSize(innerWidth, innerHeight, false);
+DR.min = Math.min(DR.base, Q.prMin || 1);
+setRes(DR.pr);
 const scene = new THREE.Scene();
-const camera = new THREE.PerspectiveCamera(65, innerWidth / innerHeight, 0.05, 20000);
+const camera = new THREE.PerspectiveCamera(65, innerWidth / innerHeight, CAM_NEAR, 12000);
 camera.rotation.order = 'YXZ';
 scene.add(camera);
-const camB = new THREE.PerspectiveCamera(45, innerWidth / innerHeight, 0.02, 20000);
+const camB = new THREE.PerspectiveCamera(45, innerWidth / innerHeight, 0.15, 12000);
 scene.fog = new THREE.FogExp2(0xc8d5dd, 0.0002);
 
 const hemi = new THREE.HemisphereLight(0xd6e6ff, 0x4d5c2c, 0.75); scene.add(hemi);
@@ -514,6 +540,21 @@ const groundTex = canvasTex(128, 128, (c) => {
   c.putImageData(im, 0, 0);
 });
 groundTex.wrapS = groundTex.wrapT = THREE.RepeatWrapping;
+const MAXANI = Math.min(8, renderer.capabilities.getMaxAnisotropy ? renderer.capabilities.getMaxAnisotropy() : 4);
+groundTex.anisotropy = MAXANI;
+// мелкая деталь грунта под ногами (~1 м на плитку): комочки, камешки, сухие травинки — вблизи земля не «мылится»
+const detailTex = canvasTex(256, 256, (c) => {
+  const im = c.createImageData(256, 256), d = im.data;
+  for (let y = 0; y < 256; y++) for (let x = 0; x < 256; x++) {
+    const n = 0.45 * vnoise(x / 9, y / 9) + 0.35 * vnoise(x / 3.1 + 5, y / 3.1 + 2) + 0.2 * Math.random();
+    const v = 70 + n * 115, i = (y * 256 + x) * 4; d[i] = v; d[i + 1] = v; d[i + 2] = v; d[i + 3] = 255;
+  }
+  c.putImageData(im, 0, 0);
+  for (let k = 0; k < 900; k++) { const x = Math.random() * 256, y = Math.random() * 256, r = 0.6 + Math.random() * 1.8, v = Math.random() < 0.5 ? 40 + Math.random() * 40 : 170 + Math.random() * 60; c.fillStyle = 'rgb(' + v + ',' + v + ',' + v + ')'; c.beginPath(); c.arc(x, y, r, 0, 6.283); c.fill(); }
+  c.strokeStyle = 'rgba(200,200,200,.5)'; c.lineWidth = 0.7;
+  for (let k = 0; k < 260; k++) { const x = Math.random() * 256, y = Math.random() * 256, a = Math.random() * 6.283, L = 3 + Math.random() * 7; c.beginPath(); c.moveTo(x, y); c.lineTo(x + Math.cos(a) * L, y + Math.sin(a) * L); c.stroke(); }
+});
+detailTex.wrapS = detailTex.wrapT = THREE.RepeatWrapping; detailTex.anisotropy = MAXANI;
 
 /* ---------------- земля ---------------- */
 const BRG = { x0: -760, x1: 760, z0: -2350, z1: 600 };   // область детальной сетки карты боя
@@ -542,8 +583,11 @@ function colorAt(x, z, h, out, sl) {
 function groundMat() {
   const m = new THREE.MeshLambertMaterial({ vertexColors: true, map: groundTex });
   m.onBeforeCompile = (sh) => {
-    sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>',
-      '#ifdef USE_MAP\n vec4 texelColor = texture2D( map, vUv );\n vec4 tex2 = texture2D( map, vUv * 0.113 + 0.37 );\n texelColor.rgb *= 0.47 + 0.62 * tex2.rgb;\n diffuseColor *= texelColor;\n#endif');
+    sh.uniforms.dtl = { value: detailTex };
+    sh.fragmentShader = 'uniform sampler2D dtl;\n' + sh.fragmentShader.replace('#include <map_fragment>',
+      '#ifdef USE_MAP\n vec4 texelColor = texture2D( map, vUv );\n vec4 tex2 = texture2D( map, vUv * 0.113 + 0.37 );\n texelColor.rgb *= 0.47 + 0.62 * tex2.rgb;\n' +
+      ' float gdd = 1.0 / gl_FragCoord.w; float gdk = 1.0 - smoothstep(10.0, 45.0, gdd);\n' +
+      ' if (gdk > 0.0) texelColor.rgb *= mix(1.0, 0.7 + 0.6 * texture2D( dtl, vUv * 4.7 ).r, gdk);\n diffuseColor *= texelColor;\n#endif');
   };
   return m;
 }
@@ -682,7 +726,7 @@ const _m4 = new THREE.Matrix4(), _gc3 = [0, 0, 0], _gcol = new THREE.Color();
 // трава берёт цвет земли под собой (сухие проплешины, грязь у реки, лесная подстилка), на крутых склонах её меньше;
 // пересчитываются только травинки, перескочившие на другой край участка
 function updateGrass(px, pz) {
-  if (Math.abs(px - grass.cx) < 3 && Math.abs(pz - grass.cz) < 3) return;
+  if (Math.abs(px - grass.cx) < 4.5 && Math.abs(pz - grass.cz) < 4.5) return;
   grass.cx = px; grass.cz = pz;
   const P = GRASS_PATCH, o = grass.offs, L = grass.last; let ch = 0;
   for (let i = 0; i < grass.N; i++) {
@@ -763,13 +807,53 @@ const BUSH_G = mergeFoliage([
   { g: lumpGeo(0.7, 7), m: tm(0.62, -0.1, 0.25, 1, 0.75, 1, 1), c: [1, 1, 1], y0: -0.6, y1: 0.5, ao0: 0.5, ao1: 1.02, jit: 1 },
   { g: lumpGeo(0.62, 8), m: tm(-0.58, -0.12, -0.2, 1, 0.7, 1, 2), c: [1, 1, 1], y0: -0.6, y1: 0.4, ao0: 0.5, ao1: 1.0, jit: 1 },
 ]);
+// растительность — участками: каждый участок отдельной пачкой со своей сферой, поэтому рисуется
+// только то, что попало в кадр (и в карту теней — только ближние). Вдали — упрощённые модели (LOD).
+const FOL = [];   // { near:[mesh], far:[mesh], c:V3, r, cull }
+function shallowGeo(g, c, r) { const n = new THREE.BufferGeometry(); for (const k in g.attributes) n.setAttribute(k, g.attributes[k]); if (g.index) n.setIndex(g.index); n.boundingSphere = new THREE.Sphere(c.clone(), r); n.boundingBox = null; return n; }
+function chunkInst(items, cell, parts, opt) {
+  // items: [{x, z, m:[Matrix4 по частям], c:[Color|null]}], parts: [{g, gFar, mat, sh, r}]
+  const cells = new Map();
+  for (const it of items) { const k = Math.floor(it.x / cell) + ',' + Math.floor(it.z / cell); let L = cells.get(k); if (!L) cells.set(k, L = []); L.push(it); }
+  for (const L of cells.values()) {
+    let cx = 0, cz = 0, cy = 0; for (const it of L) { cx += it.x; cz += it.z; cy += it.y; } cx /= L.length; cz /= L.length; cy /= L.length;
+    let R = 0; for (const it of L) R = Math.max(R, Math.hypot(it.x - cx, it.z - cz));
+    const ch = { near: [], far: [], c: new V3(cx, cy, cz), r: R + 12, cull: opt.cull || 0, lod: opt.lod || 0 };
+    parts.forEach((pt, pi) => {
+      const use = L.filter((it) => it.m[pi]); if (!use.length) return;
+      for (const far of [false, true]) {
+        const g0 = far ? pt.gFar : pt.g; if (!g0) continue;
+        const im = new THREE.InstancedMesh(shallowGeo(g0, ch.c, ch.r + (pt.r || 10)), pt.mat, use.length);
+        use.forEach((it, i) => { im.setMatrixAt(i, it.m[pi]); if (it.c[pi]) im.setColorAt(i, it.c[pi]); });
+        im.castShadow = !far && !!pt.sh && !!Q.sh; im.frustumCulled = true; im.visible = !far;
+        scene.add(im); (far ? ch.far : ch.near).push(im);
+      }
+    });
+    FOL.push(ch);
+  }
+}
+// раз в ~0,25 с: ближние — подробные, дальние — упрощённые; мелочь (кусты) вдали не рисуем.
+// В прицеле дистанция делится на кратность — в оптику видно подробно.
+const _fc = new V3(); let folT = 0;
+function updateFoliage(dt, force) {
+  if ((folT -= dt) > 0 && !force) return; folT = 0.25;
+  const k = camera.fov / (S.fov || 65); camera.getWorldPosition(_fc);
+  for (const ch of FOL) {
+    const d = Math.max(0, Math.hypot(ch.c.x - _fc.x, ch.c.z - _fc.z) - ch.r * 0.6) * k;
+    const vis = !ch.cull || d < ch.cull, near = vis && (!ch.lod || d < ch.lod || !ch.far.length);
+    for (const m of ch.near) m.visible = near;
+    for (const m of ch.far) m.visible = vis && !near;
+  }
+}
+// упрощённые модели: ель — один конус, крона и куст — один комок
+const PINE_F = (() => { const g = new THREE.ConeGeometry(0.8, 1.06, 5); g.translate(0, 0.53, 0); return mergeFoliage([{ g, m: new THREE.Matrix4(), c: [1, 1, 1], y0: 0, y1: 1.06, ao0: 0.55, ao1: 1.05 }]); })();
+const CROWN_F = mergeFoliage([{ g: lumpGeo(1.1, 1), m: tm(0, 0.1, 0, 1, 0.9, 1, 0), c: [1, 1, 1], y0: -0.9, y1: 1.0, ao0: 0.55, ao1: 1.08, jit: 1 }]);
+const BUSH_F = mergeFoliage([{ g: lumpGeo(1.15, 6), m: tm(0, 0, 0, 1.1, 0.75, 1, 0), c: [1, 1, 1], y0: -0.7, y1: 0.8, ao0: 0.5, ao1: 1.05, jit: 1 }]);
+const TRUNK_G = (() => { const g = new THREE.CylinderGeometry(0.14, 0.3, 1, 6); g.translate(0, 0.5, 0); return g; })();
+const TRUNK_F = (() => { const g = new THREE.CylinderGeometry(0.14, 0.3, 1, 3, 1, true); g.translate(0, 0.5, 0); return g; })();
 if (MAPM === 'battle') (function buildForests() {
-  const trunkG = new THREE.CylinderGeometry(0.14, 0.3, 1, 6); trunkG.translate(0, 0.5, 0);
-  const cnt = FORESTS.reduce((s, f) => s + (f.n || Math.min(140, Math.round(f.r * f.r / 160) + (f.belt ? 3 : 0))), 0);
-  const trunks = new THREE.InstancedMesh(trunkG, new THREE.MeshLambertMaterial({ color: 0x4a3c2c }), cnt);
-  const pines = new THREE.InstancedMesh(PINE_G, swayMat(new THREE.MeshLambertMaterial({ vertexColors: true }), 0.12), cnt);
-  const leaves = new THREE.InstancedMesh(CROWN_G, swayMat(new THREE.MeshLambertMaterial({ vertexColors: true }), 0.18), cnt);
-  const col = new THREE.Color(); let nt = 0, np = 0, nl = 0;
+  const trunkM = new THREE.MeshLambertMaterial({ color: 0x4a3c2c }), pineM = swayMat(new THREE.MeshLambertMaterial({ vertexColors: true }), 0.12), leafM = swayMat(new THREE.MeshLambertMaterial({ vertexColors: true }), 0.18);
+  const items = [];
   for (const f of FORESTS) {
     const n = f.n || Math.min(140, Math.round(f.r * f.r / 160) + (f.belt ? 3 : 0));
     for (let i = 0; i < n; i++) {
@@ -777,40 +861,36 @@ if (MAPM === 'battle') (function buildForests() {
       const x = f.x + Math.cos(a) * rr, z = f.z + Math.sin(a) * rr, gy = terrainH(x, z);
       if (gy < -0.8) continue;
       const h = 7 + Math.random() * 9, pine = Math.random() < 0.45, ry = Math.random() * TAU;
-      _m4.makeScale(1, h * (pine ? 0.45 : 0.62), 1); _m4.setPosition(x, gy - 0.2, z); trunks.setMatrixAt(nt++, _m4);
+      const mt = new THREE.Matrix4().makeScale(1, h * (pine ? 0.45 : 0.62), 1); mt.setPosition(x, gy - 0.2, z);
       addObst({ x, z, r: 0.24, y0: gy - 0.5, y1: gy - 0.2 + h * (pine ? 0.45 : 0.6) });
+      const col = new THREE.Color();
       if (pine) {
-        const w = 2 + Math.random() * 1.6, v = 0.85 + Math.random() * 0.3;
-        col.setRGB(0.2 * v, 0.29 * v, 0.15 * v);
-        pines.setMatrixAt(np, tm(x, gy + h * 0.22, z, w, h * 0.82, w, ry)); pines.setColorAt(np++, col);
+        const w = 2 + Math.random() * 1.6, v = 0.85 + Math.random() * 0.3; col.setRGB(0.2 * v, 0.29 * v, 0.15 * v);
+        items.push({ x, z, y: gy + h * 0.5, m: [mt, tm(x, gy + h * 0.22, z, w, h * 0.82, w, ry), null], c: [null, col, null] });
       } else {
         const w = 2.6 + Math.random() * 2.2, v = 0.85 + Math.random() * 0.3, au = Math.random() < 0.12;
         col.setRGB((au ? 0.42 : 0.27) * v, (au ? 0.4 : 0.37) * v, (au ? 0.16 : 0.15) * v);
-        leaves.setMatrixAt(nl, tm(x, gy + h * 0.66, z, w, w * 0.9, w, ry)); leaves.setColorAt(nl++, col);
+        items.push({ x, z, y: gy + h * 0.5, m: [mt, null, tm(x, gy + h * 0.66, z, w, w * 0.9, w, ry)], c: [null, null, col] });
       }
     }
   }
-  trunks.count = nt; pines.count = np; leaves.count = nl;
-  [trunks, pines, leaves].forEach((m) => { m.castShadow = !!Q.sh; m.frustumCulled = false; scene.add(m); });
+  chunkInst(items, 160, [{ g: TRUNK_G, gFar: TRUNK_F, mat: trunkM, sh: 1, r: 4 }, { g: PINE_G, gFar: PINE_F, mat: pineM, sh: 1, r: 14 }, { g: CROWN_G, gFar: CROWN_F, mat: leafM, sh: 1, r: 14 }], { lod: 260 });
 })();
 (function buildVegetation() {
-  const mesh = new THREE.InstancedMesh(BUSH_G, swayMat(new THREE.MeshLambertMaterial({ vertexColors: true }), 0.1), Q.bushes);
-  const col = new THREE.Color();
+  const bushM = swayMat(new THREE.MeshLambertMaterial({ vertexColors: true }), 0.1), items = [];
   let n = 0, guard = 0;
   while (n < Q.bushes && guard++ < 20000) {
     const x = (Math.random() * 2 - 1) * 1600, z = -2600 + Math.random() * 3300;
     if (MAPM === 'range' && Math.abs(x) < 50 && z < 40 && z > -1750) continue;
     if (MAPM === 'range' && Math.hypot(x, z) < 35) continue;
     if (MAPM === 'battle' && (Math.hypot(x * 0.85, z - 40) < 260 || terrainH(x, z) < -0.5)) continue;
-    const s = 0.6 + Math.random() * 1.8;
-    mesh.setMatrixAt(n, tm(x, terrainH(x, z) + s * 0.22, z, s * 1.15, s * 0.7, s, Math.random() * TAU));
-    const dry = Math.random() < 0.3, v = 0.85 + Math.random() * 0.3;
+    const s = 0.6 + Math.random() * 1.8, gy = terrainH(x, z);
+    const col = new THREE.Color(), dry = Math.random() < 0.3, v = 0.85 + Math.random() * 0.3;
     if (dry) col.setRGB(0.42 * v, 0.4 * v, 0.22 * v); else col.setRGB(0.25 * v, 0.33 * v, 0.14 * v);
-    mesh.setColorAt(n, col);
+    items.push({ x, z, y: gy, m: [tm(x, gy + s * 0.22, z, s * 1.15, s * 0.7, s, Math.random() * TAU)], c: [col] });
     n++;
   }
-  mesh.count = n;
-  mesh.frustumCulled = false; scene.add(mesh);
+  chunkInst(items, 320, [{ g: BUSH_G, gFar: BUSH_F, mat: bushM, sh: 0, r: 4 }], { lod: 220, cull: 1300 });
   // одиночные деревья (вяз/тополь) по краям поля
   const trunkM = new THREE.MeshLambertMaterial({ color: 0x4a3c2c }), crownM = swayMat(new THREE.MeshLambertMaterial({ vertexColors: true, color: new THREE.Color(0.27, 0.37, 0.15) }), 0.18);
   for (let i = 0; i < (MAPM === 'range' ? 16 : 0); i++) {
@@ -871,7 +951,7 @@ function frameVectors(T, g) {
 function makeSign(D, x, z) {
   const c = canvasTex(256, 128, (ctx) => { ctx.fillStyle = '#efe9d2'; ctx.fillRect(0, 0, 256, 128); ctx.strokeStyle = '#222'; ctx.lineWidth = 8; ctx.strokeRect(4, 4, 248, 120); ctx.fillStyle = '#1d1d1d'; ctx.font = 'bold 84px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(String(D), 128, 70); });
   const w = Math.max(0.6, D * 0.0016);
-  const m = new THREE.Mesh(new THREE.PlaneGeometry(w, w / 2), new THREE.MeshLambertMaterial({ map: c }));
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(w, w / 2), new THREE.MeshLambertMaterial({ map: c, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 }));
   const g = new THREE.Group(); g.add(m); m.position.y = w / 4 + 0.25;
   const post = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.3, 0.05), woodM); post.position.y = 0.12; g.add(post);
   g.position.set(x, terrainH(x, z), z); faceShooter(g, x, z);
@@ -887,7 +967,7 @@ function makeRing(D, x, R) {
   tex.anisotropy = 4;
   const g = new THREE.Group();
   const gy = terrainH(x, z), cy = 1.0 + S;
-  const board = new THREE.Mesh(new THREE.PlaneGeometry(2 * S, 2 * S), new THREE.MeshLambertMaterial({ map: tex }));
+  const board = new THREE.Mesh(new THREE.PlaneGeometry(2 * S, 2 * S), new THREE.MeshLambertMaterial({ map: tex, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 }));
   board.position.y = cy; g.add(board);
   const back = new THREE.Mesh(new THREE.BoxGeometry(2 * S + 0.06, 2 * S + 0.06, 0.03), woodM); back.position.set(0, cy, -0.025); g.add(back);
   [-1, 1].forEach((s) => { const p = new THREE.Mesh(new THREE.BoxGeometry(0.07, cy + S + 0.5, 0.07), woodM); p.position.set(s * (S + 0.06), (cy + S - 0.5) / 2, -0.05); g.add(p); });
@@ -2775,7 +2855,7 @@ function updateEnv(dt) {
   grassU.uTime.value = simT; grassU.uCam.value.copy(camera.position);
   grassU.uNear.value = lerp(grassU.uNear.value, P.stance === 2 ? 6 : P.stance === 1 ? 3.2 : 2.4, dt * 3);
   grassU.uWind.value.set(w[0] * 0.035, w[1] * 0.035);
-  updateGrass(P.x, P.z);
+  updateGrass(P.x, P.z); updateFoliage(dt);
   sky.position.copy(camera.position);
   if (Q.sh) {
     const fx = -Math.sin(P.yaw), fz = -Math.cos(P.yaw), st = 96 / Q.sh * 4;
@@ -2870,7 +2950,7 @@ const ov = $('ov'), o = ov.getContext('2d');
 let OVD = 1;
 function resize() {
   const w = innerWidth, h = innerHeight;
-  renderer.setSize(w, h, false);
+  setRes(DR.pr);
   camera.aspect = w / h; camera.updateProjectionMatrix();
   camB.aspect = w / h; camB.updateProjectionMatrix();
   OVD = Math.min(window.devicePixelRatio || 1, 2);
@@ -3299,7 +3379,7 @@ function renderMenu() {
     : 'Ветер читайте по флажкам и траве, дистанцию — дальномером, попадания ищите в бинокль.';
   chips($('mQual'), Object.entries(QUALITY).map(([k, q]) => [k, q.name]), S.quality, (id) => { if (id === S.quality) return; S.quality = id; save(); location.reload(); });
   $('bVision').hidden = false;
-  const OPT = [['tracers', 'Трассеры'], ['bcam', 'Камера пули'], ['sound', 'Звук'], ['vibro', 'Вибро'], ['assist', 'Помощник прицеливания'], ['labels', 'Подписи кнопок'], ['shake', 'Тряска камеры'], ['dynres', 'Авто-разрешение'], ['cap30', 'Экономия: 30 к/с'], ['fps', 'Показывать FPS'], ['gyroInv', 'Инверсия гироскопа'], ['mortars', 'Миномёты и артобстрел ИИ']];
+  const OPT = [['tracers', 'Трассеры'], ['bcam', 'Камера пули'], ['sound', 'Звук'], ['vibro', 'Вибро'], ['assist', 'Помощник прицеливания'], ['labels', 'Подписи кнопок'], ['shake', 'Тряска камеры'], ['dynres', 'Авто-разрешение'], ['sharp', 'Повышение резкости'], ['cap30', 'Экономия: 30 к/с'], ['fps', 'Показывать FPS'], ['gyroInv', 'Инверсия гироскопа'], ['mortars', 'Миномёты и артобстрел ИИ']];
   chips($('mOpts'), OPT.map(([k, n]) => [k, n + ' ' + (S[k] !== false && S[k] ? 'вкл' : 'выкл')]), null, (id) => { S[id] = !(S[id] !== false && S[id]); save(); applyUiPrefs(); renderMenu(); });
   $('mOpts').querySelectorAll('.chip').forEach((c, i) => c.classList.toggle('on', !!(S[OPT[i][0]] !== false && S[OPT[i][0]])));
   chips($('mGyro'), [['off', 'Гироскоп выкл'], ['scope', 'Гироскоп в прицеле'], ['always', 'Гироскоп всегда']], S.gyro || 'off', (id) => { S.gyro = id; save(); renderMenu(); });
@@ -3406,22 +3486,36 @@ function loop(now) {
   DR.frame++;
   if (Q.sh) renderer.shadowMap.needsUpdate = Q.sh > 1024 || DR.frame % 2 === 0;
   syncPS(cam);
-  renderer.render(scene, cam);
+  renderScene(cam);
   drawOverlay();
   // динамическое разрешение: держим плавность
   const aimed = AIM.mode !== 'hip';
-  if (aimed && DR.pr < DR.base) { DR.pr = DR.base; renderer.setPixelRatio(DR.pr); renderer.setSize(innerWidth, innerHeight, false); DR.acc = 0; DR.n = 0; DR.t = 0; }
+  if (aimed && DR.pr < DR.base) { DR.pr = DR.base; setRes(DR.pr); DR.acc = 0; DR.n = 0; DR.t = 0; }
   if (S.dynres !== false && started && !aimed) {
     DR.acc += dt; DR.n++; DR.t += dt;
     if (DR.t > 1.5) {
       const avg = DR.acc / DR.n; DR.acc = 0; DR.n = 0; DR.t = 0;
       let pr = DR.pr;
-      if (avg > 1 / 26) pr = Math.max(DR.base * 0.7, pr * 0.9); else if (avg < 1 / 48) pr = Math.min(DR.base, pr * 1.08);
-      if (Math.abs(pr - DR.pr) > 0.02) { DR.pr = pr; renderer.setPixelRatio(pr); renderer.setSize(innerWidth, innerHeight, false); }
+      if (avg > 1 / 27) pr = Math.max(DR.min, pr * 0.92); else if (avg < 1 / 45) pr = Math.min(DR.base, pr * 1.06);
+      if (Math.abs(pr - DR.pr) > 0.02) { DR.pr = pr; setRes(pr); }
     }
   }
 }
 
+// кадр: мир (слой 0) → оружие в руках (слой 1, своя глубина) → повышение резкости на экран
+function renderScene(cam) {
+  if (DR.frame % 90 === 1) scene.traverse((q) => { if (q.isLight) q.layers.enable(VML); });
+  rifleHolder.traverse((q) => q.layers.set(VML));
+  POST.on = S.sharp !== false;
+  renderer.setRenderTarget(POST.on ? POST.rt : null);
+  renderer.render(scene, cam);
+  if (cam === camera && rifleHolder.visible && rifleHolder.children.length) {
+    camera.near = 0.02; camera.far = 40; camera.updateProjectionMatrix(); camera.layers.set(VML);
+    renderer.autoClear = false; scene.autoUpdate = false; renderer.clearDepth(); renderer.render(scene, camera);
+    renderer.autoClear = true; scene.autoUpdate = true; camera.layers.set(0); camera.near = CAM_NEAR; camera.far = 12000; camera.updateProjectionMatrix();
+  }
+  if (POST.on) { renderer.setRenderTarget(null); renderer.render(POST.scene, POST.cam); }
+}
 window.SS = {
   THREE, V3, scene, camera, terrainH, S, P, AIM, STANCE, HOOK, SHAKE, HM, LRF, COND, RIFLES, TUR, STATS, UNIT, BR,
   clamp, lerp, smooth, gauss, vnoise, windAt, stdElev, zeroAngle, mvNow, spawnBullet, killBullet, spawnPuff, spawnSpark, fxPuff, fxGlow,
@@ -3448,5 +3542,6 @@ requestAnimationFrame(loop);
 if (S.autostart) { S.autostart = false; save(); setTimeout(() => startGame(true), 60); }
 window.__game = { camera, fire, setAim, setStance, P, targets, STATS, COND, WIND, laser, AIM, turretStep, startGame, openCard, LRF };
 // отладка: ускоренная симуляция без отрисовки
+window.__game.R = () => ({ renderer, scene, DR, Q, updateGrass });
 window.__game.sim = function (n, dt) { dt = dt || 0.033; for (let i = 0; i < n; i++) { simT += dt; if (HOOK.update) HOOK.update(dt, dt); updateBullets(dt); updateEffects(dt); } };
 })();

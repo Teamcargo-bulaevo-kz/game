@@ -475,10 +475,25 @@ function segBox(bx, p0, p1) {
   return t0;
 }
 function nearBox(bx, p0, p1, r) { return !((p0.z - bx.c.z > r && p1.z - bx.c.z > r) || (p0.z - bx.c.z < -r && p1.z - bx.c.z < -r) || (p0.x - bx.c.x > r + 4 && p1.x - bx.c.x > r + 4) || (p0.x - bx.c.x < -r - 4 && p1.x - bx.c.x < -r - 4)); }
+// сетка укрытий и брустверов: пуля проверяет только ячейки на своём пути (раньше — все укрытия карты на каждом шаге)
+const SG = { cell: 16, map: new Map(), sig: -1, dirty: true, q: 0 };
+function sgBuild() {
+  SG.map.clear(); SG.sig = covers.length * 100003 + parapets.length; SG.dirty = false;
+  for (const bx of parapets.concat(covers)) {
+    const r = Math.hypot(Math.max(-bx.mn[0], bx.mx[0]), Math.max(-bx.mn[2], bx.mx[2])) + 4.5;
+    for (let i = Math.floor((bx.c.x - r) / SG.cell); i <= Math.floor((bx.c.x + r) / SG.cell); i++) for (let j = Math.floor((bx.c.z - r) / SG.cell); j <= Math.floor((bx.c.z + r) / SG.cell); j++) { const k = i * 100003 + j; let a = SG.map.get(k); if (!a) SG.map.set(k, a = []); a.push(bx); }
+  }
+}
 function staticHit(p0, p1) {
-  let best = null;
-  for (const pp of parapets) if (nearBox(pp, p0, p1, 2.5)) { const t = segBox(pp, p0, p1); if (t != null && (best == null || t < best)) best = t; }
-  for (const cv of covers) if (nearBox(cv, p0, p1, 4)) { const t = segBox(cv, p0, p1); if (t != null && (best == null || t < best)) best = t; }
+  if (SG.dirty || SG.sig !== covers.length * 100003 + parapets.length) sgBuild();
+  let best = null; const q = ++SG.q;
+  const dx = p1.x - p0.x, dz = p1.z - p0.z, n = Math.max(1, Math.ceil(Math.hypot(dx, dz) / (SG.cell * 0.5)));
+  let lk = null;
+  for (let i = 0; i <= n; i++) {
+    const k = Math.floor((p0.x + dx * i / n) / SG.cell) * 100003 + Math.floor((p0.z + dz * i / n) / SG.cell); if (k === lk) continue; lk = k;
+    const a = SG.map.get(k); if (!a) continue;
+    for (const bx of a) { if (bx._q === q) continue; bx._q = q; const t = segBox(bx, p0, p1); if (t != null && (best == null || t < best)) best = t; }
+  }
   const ot = SS.obstHit(p0, p1); if (ot != null && (best == null || ot < best)) best = ot;
   return best;
 }
@@ -3863,7 +3878,7 @@ function digSpot(dist, halfLen) {
 function bagWall(x, z, ang, len, h, gy) {
   if (BUILT.n0 < 0) BUILT.n0 = nBags;
   const s0 = SOLID.length, cv = wallCover(x, z, ang, len, 0.5, h, { bags: true, gy });
-  BUILT.covers.push(cv); for (let i = s0; i < SOLID.length; i++) BUILT.solids.push(SOLID[i]);
+  BUILT.covers.push(cv); SG.dirty = true; for (let i = s0; i < SOLID.length; i++) BUILT.solids.push(SOLID[i]);
   bagMesh.count = nBags; bagMesh.instanceMatrix.needsUpdate = true;
   // места для ИИ по обе стороны стенки: сторона, обращённая к базе команды, — её
   const hb = B.wm && B.wm.h ? B.wm.h : [x, z + 100];
@@ -3924,7 +3939,7 @@ function fobTick(dt) {
   if (f.lost > 12) killFob('ФОБ уничтожен противником');
 }
 function clearBuilt() {
-  for (const cv of BUILT.covers) { const i = covers.indexOf(cv); if (i >= 0) covers.splice(i, 1); }
+  for (const cv of BUILT.covers) { const i = covers.indexOf(cv); if (i >= 0) covers.splice(i, 1); } SG.dirty = true;
   for (const so of BUILT.solids) { const i = SOLID.indexOf(so); if (i >= 0) SOLID.splice(i, 1); }
   if (BUILT.n0 >= 0) { nBags = BUILT.n0; bagMesh.count = nBags; bagMesh.instanceMatrix.needsUpdate = true; }
   BUILT.n0 = -1; BUILT.covers.length = 0; BUILT.solids.length = 0;
