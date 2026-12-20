@@ -1813,6 +1813,7 @@ const STATS = { shots: 0, hits: 0, points: 0 };
 const input = { mx: 0, my: 0, keys: {} };
 
 function setStance(s) {
+  if (HOOK.inVeh && HOOK.inVeh()) return;
   P.stance = P.stance === s ? 0 : s;
   $('bCrouch').classList.toggle('on', P.stance === 1);
   $('bProne').classList.toggle('on', P.stance === 2);
@@ -1824,6 +1825,7 @@ function fovFor(mode) {
 }
 function setAim(mode) {
   if (AIM.mode === mode) mode = 'hip';
+  if (mode !== 'hip' && HOOK.noFire && HOOK.noFire()) mode = 'hip';
   if (mode === 'scope' && curRifle().type === 'mortar') mode = 'hip';
   AIM.mode = mode; opticSync();
   const sc = curScope();
@@ -2004,7 +2006,7 @@ function fire() {
   audioInit();
   if (FL.on || Math.abs(FL.y) > 0.05) { freeLook(false); FL.y = 0; FL.p = 0; }
   if (AIM.mode === 'bino') { laser(); return; }
-  if (HOOK.dead) return;
+  if (HOOK.dead || (HOOK.noFire && HOOK.noFire())) return;
   const rf = curRifle(), st = curTur();
   if (rf.type === 'mortar') { if (cycleT > 0) return; cycleT = rf.cycle; if (HOOK.fireMortar) HOOK.fireMortar(); return; }
   if (reloadT > 0 || VM.act || VM.draw > 0.35) return;
@@ -2369,6 +2371,7 @@ tapButton($('bMed'), () => { if (HOOK.medkit) HOOK.medkit(); });
 tapButton($('bOptic'), cycleOptic);
 tapButton($('bMode'), toggleFireMode);
 tapButton($('bBuild'), () => { if (HOOK.build) HOOK.build(); });
+tapButton($('bSeat'), () => { if (HOOK.vehSeat) HOOK.vehSeat(); });
 tapButton($('bFob'), () => { if (HOOK.buildFob) HOOK.buildFob(); });
 (function () { const el = $('bLook'); if (!el) return; el.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); freeLook(true); });
   ['pointerup', 'pointercancel'].forEach((ev) => el.addEventListener(ev, () => freeLook(false))); })();
@@ -2411,6 +2414,7 @@ window.addEventListener('keydown', (e) => {
   else if (k === 'KeyO') cycleOptic();
   else if (k === 'KeyB') toggleFireMode();
   else if (k === 'KeyJ') { if (HOOK.build) HOOK.build(); }
+  else if (k === 'KeyI') { if (HOOK.vehSeat) HOOK.vehSeat(); }
   else if (k === 'AltLeft') freeLook(true);
   else if (k === 'KeyN') setVision(VIS.mode === 'off' ? 'nvg' : VIS.mode === 'nvg' ? 'thermal' : 'off');
   else if (k === 'KeyH' && HOOK.medkit) HOOK.medkit();
@@ -2445,6 +2449,7 @@ function updatePlayer(dt) {
   const l = Math.hypot(mx, my); if (l > 1) { mx /= l; my /= l; }
   const st = stOf();
   if (HOOK.dead) { mx = 0; my = 0; }
+  if (HOOK.vehInput && HOOK.vehInput(mx, my, dt, K)) { P.moving = lerp(P.moving, 0, Math.min(1, dt * 6)); P.sprint = false; return; }   // за рулём: джойстик — газ и руль
   const wantRun = (K.ShiftLeft || K.ShiftRight || P.runLock || (IS_TOUCH && input.my > 0.95)) && my > 0.5 && AIM.mode === 'hip' && P.stance === 0;
   P.sprint = wantRun && Math.hypot(mx, my) > 0.3;
   const sp = (P.sprint ? (P.robot ? 9.5 : 7.4) : st.speed * (AIM.mode === 'hip' ? 1 : 0.45)) * (HOOK.speedMul || 1);
@@ -3295,6 +3300,12 @@ $('joy').hidden = !IS_TOUCH; $('bFireL').hidden = !IS_TOUCH;
 /* ---------------- главный цикл ---------------- */
 let lastT = performance.now();
 const FPSC = { n: 0, t: 0, el: null };
+// камера в технике: от третьего лица за рулём, у пулемёта — на месте стрелка
+let VEHTP = false;
+function vehCamApply(dt) {
+  const m = HOOK.vehCam ? HOOK.vehCam(camera, dt) : '';
+  if (m === 'tp') { rifleHolder.visible = false; VEHTP = true; } else if (VEHTP) { VEHTP = false; rifleHolder.visible = AIM.mode === 'hip'; }
+}
 function loop(now) {
   requestAnimationFrame(loop);
   if (S.cap30 && now - lastT < 30) return;
@@ -3310,6 +3321,7 @@ function loop(now) {
   if (HOOK.update) HOOK.update(dt, sdt);
   updateSway(dt);
   applyCamera(dt);
+  vehCamApply(dt);
   updateLaserBeam();
   updateSuppression(dt); updateCasings(dt); updateBarrelSmoke(dt); updateIR();
   updateBullets(sdt);
@@ -3353,7 +3365,7 @@ window.SS = {
   suppress, toggleWeaponList, ROBOTS_ON, fxSmoke,
   setRumble: (v) => { if (AC && rumbleGain) rumbleGain.gain.setTargetAtTime(S.sound ? v : 0, AC.currentTime, 1.5); },
   obstHit, addObst, KURGANS,
-  glowTex, puffTex, noiseHit, tone, getAC: () => (S.sound ? AC : null), audioInit, sndShotFar, sndCrack, sndImpact,
+  glowTex, puffTex, noiseHit, tone, getAC: () => (S.sound ? AC : null), getOut: () => OUT, audioInit, sndShotFar, sndCrack, sndImpact,
   curRifle, curTur, scopeOf, selectRifle, setAim, setStance, updateWeaponUI, setRangeVisible, openMenu, renderMenu, targetSeg, paintRing, paintSteel, inPoly, SIL,
   IS_TOUCH, getSimT: () => simT, reload, rifleHolder, report, updateStats,
   shadows: !!Q.sh, SUN_DIR, RSTANCE, rangeAt, marchTerrain, WIDX: (id) => RIFLES.findIndex((r) => r.id === id),
