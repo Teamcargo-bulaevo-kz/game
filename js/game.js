@@ -273,7 +273,7 @@ const QUALITY = {
 
 /* ---------------- настройки ---------------- */
 const ROBOTS_ON = false;   // роботы временно скрыты: код на месте, в меню и боях не используются
-const DEF = { gmode: 'range', teamN: 6, nH: 18, nR: 6, scen: 'def', role: 'rifle', dynres: true, sharp: true, fxaa: false, side: 'h', vibro: true, assist: true, rifle: 0, weather: 'clear', wind: 'moderate', mode: 'train', tracers: true, bcam: false, sound: true, mortars: true, foe: 'bot', dmgE: 5, dmgF: 5, sens: 1, sensS: 1, gyro: 'off', gyroS: 1, gyroInv: false, vol: 0.85, fov: 65, labels: true, shake: true, fps: false, cap30: false, quality: IS_TOUCH ? 'mid' : 'high', scopes: {} };
+const DEF = { gmode: 'range', teamN: 6, nH: 18, nR: 6, scen: 'def', role: 'rifle', dynres: true, sharp: true, fxaa: false, aiVeh: true, side: 'h', vibro: true, assist: true, rifle: 0, weather: 'clear', wind: 'moderate', mode: 'train', tracers: true, bcam: false, sound: true, mortars: true, foe: 'bot', dmgE: 5, dmgF: 5, sens: 1, sensS: 1, gyro: 'off', gyroS: 1, gyroInv: false, vol: 0.85, fov: 65, labels: true, shake: true, fps: false, cap30: false, quality: IS_TOUCH ? 'mid' : 'high', scopes: {} };
 let S = Object.assign({}, DEF);
 try { const raw = localStorage.getItem('stepSniper'); if (raw) S = Object.assign({}, DEF, JSON.parse(raw)); } catch (e) { /* нет хранилища */ }
 if (!(S.rifle >= 0 && S.rifle < RIFLES.length)) S.rifle = 0;
@@ -2123,7 +2123,7 @@ function reload() {
   if (st.mags === 0) { if (HOOK.noAmmo) HOOK.noAmmo(); return; }
   if (VM.act) return;
   VM.empty = st.ammo <= 0;
-  reloadT = rf.rel ? rf.rel : rf.type === 'rocket' ? 3.6 : rf.id === 'pkm' ? 5.5 : rf.type === 'auto' ? (VM.empty ? 2.7 : 2.2) : rf.semi ? 2.8 : 3.2;
+  reloadT = (rf.rel ? rf.rel : rf.type === 'rocket' ? 3.6 : rf.id === 'pkm' ? 5.5 : rf.type === 'auto' ? (VM.empty ? 2.7 : 2.2) : rf.semi ? 2.8 : 3.2) * (1 + 0.22 * (HOOK.armW || 0));   // ранена рука — дольше
   reloadDur = reloadT; VM.evs = reloadEvents(rf, VM.empty);
   if (AIM.mode !== 'hip' && rf.type !== 'rocket') setAim('hip');
   updateWeaponUI();
@@ -2481,7 +2481,7 @@ touch.addEventListener('pointerdown', (e) => {
     MDRAG.id = e.pointerId; MDRAG.x = e.clientX; MDRAG.y = e.clientY;
     return;
   }
-  if (JOY.id === null && e.clientX < innerWidth * 0.46 && e.clientY > innerHeight * 0.58) { joyStart(e); joyMove(e); }
+  if (JOY.id === null && !document.body.classList.contains('drive') && e.clientX < innerWidth * 0.46 && e.clientY > innerHeight * 0.58) { joyStart(e); joyMove(e); }
   else if (LOOK.id === null) { LOOK.id = e.pointerId; LOOK.x = e.clientX; LOOK.y = e.clientY; }
   try { touch.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
 });
@@ -2515,6 +2515,7 @@ tapButton($('bProne'), () => setStance(2));
 tapButton($('bReload'), reload);
 tapButton($('bJump'), jump);
 tapButton($('bLaser'), toggleLaser);
+tapButton($('bRepair'), () => { if (HOOK.repair) HOOK.repair(); });
 tapButton($('bLeanL'), () => setLean(-1));
 tapButton($('bLeanR'), () => setLean(1));
 // граната: нужно удержать кнопку ~0,3 с — случайно не бросишь; бросок — с анимацией (чека, замах)
@@ -2544,8 +2545,44 @@ tapButton($('bFob'), () => { if (HOOK.buildFob) HOOK.buildFob(); });
   ['pointerup', 'pointercancel'].forEach((ev) => el.addEventListener(ev, () => freeLook(false))); })();
 tapButton($('bUse'), () => { if (HOOK.use) HOOK.use(); });
 tapButton($('weapon'), toggleWeaponList);
-tapButton($('bMore'), () => { $('morePanel').hidden = !$('morePanel').hidden; });
-$('morePanel').addEventListener('pointerup', () => { setTimeout(() => { $('morePanel').hidden = true; }, 160); });
+// педали и руль за рулём: удержание — газ/тормоз, стрелки — руль
+const PAD = { gas: 0, brake: 0, l: 0, r: 0 };
+[['vGas', 'gas'], ['vBrake', 'brake'], ['vLeft', 'l'], ['vRight', 'r']].forEach(([id, k]) => {
+  const el = $(id); if (!el) return; let pid = null;
+  el.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); audioInit(); pid = e.pointerId; PAD[k] = 1; el.classList.add('on'); try { el.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ } });
+  const up = (e) => { if (e.pointerId !== pid) return; pid = null; PAD[k] = 0; el.classList.remove('on'); };
+  el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up); el.addEventListener('lostpointercapture', up);
+});
+// круговое меню «Ещё»: функции по кругу; нажать и отпустить на пункте — одним движением, или открыть и выбрать
+const WHEEL = { pid: null, x: 0, y: 0, hot: null };
+(function () { const x = document.createElement('div'); x.id = 'wheelX'; x.innerHTML = '<b>✕</b>ЗАКРЫТЬ'; $('morePanel').appendChild(x); x.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); $('morePanel').hidden = true; }); })();
+function wheelOpen() {
+  const P = $('morePanel'); P.hidden = false;
+  const items = [...P.querySelectorAll('.rb')].filter((b) => !b.hidden && getComputedStyle(b).display !== 'none');
+  const W = innerWidth, H = innerHeight, n = Math.max(1, items.length), sz = 54;
+  const R = clamp(n * 12.5, 86, Math.min(132, H / 2 - sz / 2 - 6)), half = R + sz / 2 + 8;
+  const cx = clamp(W * 0.6, half, W - half), cy = clamp(H * 0.5, half, H - half);
+  P.style.left = (cx - half) + 'px'; P.style.top = (cy - half) + 'px'; P.style.width = P.style.height = (2 * half) + 'px';
+  items.forEach((b, i) => { const a = -Math.PI / 2 + i * 2 * Math.PI / n; b.style.left = (half + Math.cos(a) * R) + 'px'; b.style.top = (half + Math.sin(a) * R) + 'px'; b.classList.remove('hot'); });
+}
+function wheelAt(x, y) { const el = document.elementFromPoint(x, y); return el && el.closest ? el.closest('#morePanel .rb') : null; }
+$('bMore').addEventListener('pointerdown', (e) => {
+  if (document.body.classList.contains('editing')) return;
+  e.preventDefault(); e.stopPropagation(); audioInit();
+  if (!$('morePanel').hidden) { $('morePanel').hidden = true; return; }
+  wheelOpen(); WHEEL.pid = e.pointerId; WHEEL.x = e.clientX; WHEEL.y = e.clientY; WHEEL.hot = null;
+});
+document.addEventListener('pointermove', (e) => {
+  if (WHEEL.pid !== e.pointerId || $('morePanel').hidden) return;
+  const h = Math.hypot(e.clientX - WHEEL.x, e.clientY - WHEEL.y) > 24 ? wheelAt(e.clientX, e.clientY) : null;
+  if (h !== WHEEL.hot) { if (WHEEL.hot) WHEEL.hot.classList.remove('hot'); WHEEL.hot = h; if (h) h.classList.add('hot'); }
+});
+document.addEventListener('pointerup', (e) => {
+  if (WHEEL.pid !== e.pointerId) return;
+  WHEEL.pid = null; const h = WHEEL.hot; WHEEL.hot = null;
+  if (h) { h.classList.remove('hot'); h.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true, pointerId: e.pointerId })); $('morePanel').hidden = true; }
+});
+$('morePanel').addEventListener('pointerup', (e) => { if (e.target.closest('.rb')) setTimeout(() => { $('morePanel').hidden = true; }, 160); });
 const bBreath = $('bBreath');
 bBreath.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); BR.hold = true; bBreath.classList.add('on'); try { bBreath.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ } });
 const brUp = () => { BR.hold = false; bBreath.classList.remove('on'); };
@@ -2618,9 +2655,9 @@ function updatePlayer(dt) {
   const st = stOf();
   if (HOOK.dead) { mx = 0; my = 0; }
   if (HOOK.vehInput && HOOK.vehInput(mx, my, dt, K)) { P.moving = lerp(P.moving, 0, Math.min(1, dt * 6)); P.sprint = false; return; }   // за рулём: джойстик — газ и руль
-  const wantRun = (K.ShiftLeft || K.ShiftRight || P.runLock || (IS_TOUCH && input.my > 0.95)) && my > 0.5 && AIM.mode === 'hip' && P.stance === 0;
+  const wantRun = (K.ShiftLeft || K.ShiftRight || P.runLock || (IS_TOUCH && input.my > 0.95)) && my > 0.5 && AIM.mode === 'hip' && P.stance === 0 && !((HOOK.limp || 0) >= 2);   // тяжело ранена нога — не бежать
   P.sprint = wantRun && Math.hypot(mx, my) > 0.3;
-  const sp = (P.sprint ? (P.robot ? 9.5 : 7.4) : st.speed * (AIM.mode === 'hip' ? 1 : 0.45)) * (HOOK.speedMul || 1);
+  const sp = (P.sprint ? (P.robot ? 9.5 : 7.4) : st.speed * (AIM.mode === 'hip' ? 1 : 0.45)) * (HOOK.speedMul || 1) * (1 - 0.17 * (HOOK.limp || 0));
   const sy = Math.sin(P.yaw), cy = Math.cos(P.yaw);
   P.x += (mx * cy - my * sy) * sp * dt;
   P.z += (-mx * sy - my * cy) * sp * dt;
@@ -2673,7 +2710,7 @@ function updateSway(dt) {
   }
   const rate = (BR.gasp > 0 ? 2.2 : 1) * (1 + P.moving * 0.8);
   BR.phase += dt * TAU / 4.2 * rate;
-  const amp = st.sway * (1 + P.moving * 2.5) * BR.factor * (curRifle().mounted ? 0.15 : 1) * (1 + SUP.v * 0.9) * REST.k * (1 + (P.fat || 0) * 1.6);
+  const amp = st.sway * (1 + P.moving * 2.5) * BR.factor * (curRifle().mounted ? 0.15 : 1) * (1 + SUP.v * 0.9) * REST.k * (1 + (P.fat || 0) * 1.6) * (1 + 0.45 * (HOOK.armW || 0));
   const tr = st.tremor * (0.45 + 0.55 * BR.factor) * (1 + P.moving) * (0.45 + 0.55 * REST.k) * (1 + (P.fat || 0));
   const tt = simT;
   const heart = Math.pow(Math.max(0, Math.sin(tt * TAU * 1.25)), 12) * 0.25 * st.tremor;
@@ -3467,7 +3504,7 @@ function renderMenu() {
   chips($('mSide'), pvp ? [['h', 'Играть за зелёных'], ['r', 'Играть за серых']] : [['h', 'Играть за людей'], ['r', 'Играть за роботов']], S.side, (id) => { S.side = id; save(); renderMenu(); });
   if ($('mMap')) { $('mMap').hidden = S.scen !== 'wall'; if (HOOK.wmaps) chips($('mMap'), Object.entries(HOOK.wmaps).filter(([k, v]) => !v.hidden).map(([k, v]) => [k, 'Карта: ' + v.name]), S.map || 'field', (id) => { S.map = id; save(); renderMenu(); }); }
   chips($('mScen'), [['def', pvp ? 'Зелёные обороняют высоту' : 'Люди обороняют высоту'], ['att', pvp ? 'Зелёные штурмуют (десант за 500 м)' : 'Люди штурмуют (десант за 500 м)'], ['wall', 'Стенка на стенку (поле)'], ['points', 'Война за точки (А–Е)']], S.scen || 'def', (id) => { S.scen = id; save(); renderMenu(); });
-  const roles = S.side === 'r' && S.foe !== 'man' ? [['assault', 'Штурмовик'], ['heavy', 'Тяжёлый пулемётчик'], ['rocket', 'Ракетчик'], ['scout', 'Разведчик-снайпер']] : [['rifle', 'Стрелок'], ['mg', 'Пулемётчик'], ['sniper', 'Снайпер'], ['rpg', 'Гранатомётчик'], ['medic', 'Санитар'], ['mortar', 'Миномётчик'], ['lead', 'Командир тройки'], ['captain', 'Капитан взвода']];
+  const roles = S.side === 'r' && S.foe !== 'man' ? [['assault', 'Штурмовик'], ['heavy', 'Тяжёлый пулемётчик'], ['rocket', 'Ракетчик'], ['scout', 'Разведчик-снайпер']] : [['rifle', 'Стрелок'], ['mg', 'Пулемётчик'], ['sniper', 'Снайпер'], ['rpg', 'Гранатомётчик'], ['medic', 'Санитар'], ['mortar', 'Миномётчик'], ['driver', 'Мехвод'], ['lead', 'Командир тройки'], ['captain', 'Капитан взвода']];
   if (!roles.some((r) => r[0] === S.role)) S.role = roles[0][0];
   chips($('mRole'), roles, S.role, (id) => { S.role = id; save(); renderMenu(); });
   $('mRoleNote').textContent = HOOK.roleInfo ? HOOK.roleInfo(S.side, S.role) : '';
@@ -3484,7 +3521,7 @@ function renderMenu() {
     : 'Ветер читайте по флажкам и траве, дистанцию — дальномером, попадания ищите в бинокль.';
   chips($('mQual'), Object.entries(QUALITY).map(([k, q]) => [k, q.name]), S.quality, (id) => { if (id === S.quality) return; S.quality = id; save(); location.reload(); });
   $('bVision').hidden = false;
-  const OPT = [['tracers', 'Трассеры'], ['bcam', 'Камера пули'], ['sound', 'Звук'], ['vibro', 'Вибро'], ['assist', 'Помощник прицеливания'], ['labels', 'Подписи кнопок'], ['shake', 'Тряска камеры'], ['dynres', 'Авто-разрешение'], ['sharp', 'Повышение резкости'], ['fxaa', 'Сглаживание FXAA'], ['cap30', 'Экономия: 30 к/с'], ['fps', 'Показывать FPS'], ['gyroInv', 'Инверсия гироскопа'], ['mortars', 'Миномёты и артобстрел ИИ'], ['daynight', 'Смена дня и ночи в бою']];
+  const OPT = [['tracers', 'Трассеры'], ['bcam', 'Камера пули'], ['sound', 'Звук'], ['vibro', 'Вибро'], ['assist', 'Помощник прицеливания'], ['labels', 'Подписи кнопок'], ['shake', 'Тряска камеры'], ['dynres', 'Авто-разрешение'], ['sharp', 'Повышение резкости'], ['fxaa', 'Сглаживание FXAA'], ['cap30', 'Экономия: 30 к/с'], ['fps', 'Показывать FPS'], ['gyroInv', 'Инверсия гироскопа'], ['mortars', 'Миномёты и артобстрел ИИ'], ['daynight', 'Смена дня и ночи в бою'], ['aiVeh', 'Техника ИИ в обычном бою']];
   chips($('mOpts'), OPT.map(([k, n]) => [k, n + ' ' + (S[k] !== false && S[k] ? 'вкл' : 'выкл')]), null, (id) => { S[id] = !(S[id] !== false && S[id]); save(); applyUiPrefs(); renderMenu(); });
   $('mOpts').querySelectorAll('.chip').forEach((c, i) => c.classList.toggle('on', !!(S[OPT[i][0]] !== false && S[OPT[i][0]])));
   chips($('mGyro'), [['off', 'Гироскоп выкл'], ['scope', 'Гироскоп в прицеле'], ['always', 'Гироскоп всегда']], S.gyro || 'off', (id) => { S.gyro = id; save(); renderMenu(); });
@@ -3626,7 +3663,7 @@ function renderScene(cam) {
   }
   if (POST.on) { renderer.setRenderTarget(null); renderer.render(POST.scene, POST.cam); }
 }
-window.SS = {
+window.SS = { PAD,
   THREE, V3, scene, camera, terrainH, S, P, AIM, STANCE, HOOK, SHAKE, HM, LRF, COND, RIFLES, TUR, STATS, UNIT, BR,
   clamp, lerp, smooth, gauss, vnoise, windAt, stdElev, zeroAngle, mvNow, spawnBullet, killBullet, spawnPuff, spawnSpark, fxPuff, fxGlow,
   say,

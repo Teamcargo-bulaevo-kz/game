@@ -7,11 +7,16 @@ const NAMES = { bFire: 'Огонь', bFireL: 'Огонь (левый)', bScope: 
 // центр кнопки — доля ширины/высоты экрана, s — диаметр в px, v — видимость
 // эталонный экран 851×393: справа — огонь и стойки, слева по краю — огонь (левый) с наклонами,
 // левая нижняя четверть — плавающий джойстик, верхние углы свободны под обзор
+// дуга вокруг «ОГОНЬ»: основные действия на одном расстоянии от большого пальца (эталон 851×393)
+const RW = 851, RH = 393, FX = 723, FY = 275;
+const arc = (deg, r, s) => ({ x: +((FX + Math.cos(deg * Math.PI / 180) * r) / RW).toFixed(4), y: +((FY - Math.sin(deg * Math.PI / 180) * r) / RH).toFixed(4), s, v: 1 });
 const BASE = {
-  bFire: { x: 0.889, y: 0.72, s: 76, v: 1 }, bBreath: { x: 0.803, y: 0.735, s: 46, v: 1 }, bUse: { x: 0.731, y: 0.636, s: 46, v: 1 },
-  bScope: { x: 0.958, y: 0.5, s: 50, v: 1 }, bGren: { x: 0.875, y: 0.52, s: 40, v: 1 }, bMed: { x: 0.815, y: 0.56, s: 38, v: 1 }, bOptic: { x: 0.875, y: 0.395, s: 36, v: 1 }, bMode: { x: 0.717, y: 0.935, s: 38, v: 1 }, bLook: { x: 0.209, y: 0.4, s: 34, v: 1 }, bSeat: { x: 0.731, y: 0.5, s: 40, v: 1 }, bVSmoke: { x: 0.66, y: 0.5, s: 38, v: 1 }, bTroops: { x: 0.66, y: 0.636, s: 38, v: 1 }, bAtgm: { x: 0.66, y: 0.364, s: 38, v: 1 },
-  bArt: { x: 0.958, y: 0.37, s: 38, v: 1 }, bMore: { x: 0.961, y: 0.235, s: 36, v: 1 }, bBino: { x: 0.961, y: 0.636, s: 40, v: 1 },
-  bJump: { x: 0.77, y: 0.935, s: 38, v: 1 }, bReload: { x: 0.823, y: 0.935, s: 38, v: 1 }, bCrouch: { x: 0.876, y: 0.935, s: 38, v: 1 }, bProne: { x: 0.929, y: 0.935, s: 38, v: 1 },
+  bFire: { x: FX / RW, y: FY / RH, s: 76, v: 1 },
+  bScope: arc(85, 92, 50), bOptic: arc(85, 148, 34), bBreath: arc(35, 92, 42), bMed: arc(-5, 90, 40),
+  bGren: arc(115, 92, 40), bJump: arc(143, 92, 38), bReload: arc(171, 92, 42), bCrouch: arc(199, 92, 38), bProne: arc(227, 92, 38), bMode: arc(262, 88, 34),
+  bMore: { x: 0.962, y: 0.2, s: 40, v: 1 }, bArt: { x: 0.962, y: 0.335, s: 36, v: 1 }, bBino: { x: 0.962, y: 0.45, s: 40, v: 1 },
+  bUse: { x: 0.66, y: 0.6, s: 46, v: 1 }, bLook: { x: 0.209, y: 0.4, s: 34, v: 1 },
+  bAtgm: { x: 0.58, y: 0.36, s: 40, v: 1 }, bSeat: { x: 0.58, y: 0.5, s: 40, v: 1 }, bVSmoke: { x: 0.58, y: 0.64, s: 38, v: 1 }, bTroops: { x: 0.5, y: 0.64, s: 38, v: 1 },
   bFireL: { x: 0.092, y: 0.522, s: 50, v: 1 }, bLeanL: { x: 0.031, y: 0.522, s: 34, v: 1 }, bLeanR: { x: 0.153, y: 0.522, s: 34, v: 1 }, bScopeL: { x: 0.209, y: 0.522, s: 40, v: 1 },
   joy: { x: 0.141, y: 0.81, s: 96, v: 1 },
 };
@@ -22,11 +27,11 @@ const PRESETS = {
 const touch = (window.matchMedia && matchMedia('(pointer:coarse)').matches) || ('ontouchstart' in window);
 let L = null, alpha = 0.7;
 function load() {
-  try { const r = JSON.parse(localStorage.getItem('stepSniperHud') || 'null'); if (r && r.layout && r.v === 11) { L = r.layout; alpha = r.alpha || 0.7; } } catch (e) { /* нет хранилища */ }
+  try { const r = JSON.parse(localStorage.getItem('stepSniperHud') || 'null'); if (r && r.layout && r.v === 12) { L = r.layout; alpha = r.alpha || 0.7; } } catch (e) { /* нет хранилища */ }
   if (!L) L = JSON.parse(JSON.stringify(touch ? PRESETS.four : PRESETS.two));
   IDS.forEach((id) => { if (!L[id]) L[id] = JSON.parse(JSON.stringify(PRESETS.four[id])); });
 }
-function save() { try { localStorage.setItem('stepSniperHud', JSON.stringify({ layout: L, alpha, v: 11 })); } catch (e) { /* ignore */ } }
+function save() { try { localStorage.setItem('stepSniperHud', JSON.stringify({ layout: L, alpha, v: 12 })); } catch (e) { /* ignore */ } }
 function apply() {
   const W = innerWidth, H = innerHeight;
   IDS.forEach((id) => {
