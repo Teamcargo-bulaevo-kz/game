@@ -1314,7 +1314,7 @@ function hurtPlayer(dmg, from, zone) {
   // кровотечение (как в Squad): идёт, пока не перевяжешься или не перевяжет санитар
   if (!PL.robot && PL.hp > 0) {
     // куда попало: пуля — в свою часть тела, осколки — по 1–3 частям (чаще ноги и корпус)
-    const was = PL.bleed || 0, z = zone && zone !== 'blast' ? (ZP[zone] || 'chest') : null;
+    const was = PL.bleed || 0, z = zone && zone !== 'blast' ? (ZP[zone] || (WN[zone] ? zone : 'chest')) : null;
     if (z) woundAdd(z, dmg);
     else { const n = dmg > 40 ? 3 : dmg > 15 ? 2 : 1, pool = ['legL', 'legR', 'legL', 'legR', 'belly', 'chest', 'armL', 'armR', 'head']; for (let i = 0; i < n; i++) woundAdd(pool[(Math.random() * pool.length) | 0], dmg / n); }
     if (!B.match || ADVM()) woundSum(); else { for (const k of WP) PL.W[k].b = 0; PL.bleed = 0; }
@@ -4580,11 +4580,13 @@ function campaignTick() {
 function autoVehEv() {
   if (B.scen === 'match' || !B.pvp || S.aiVeh === false || !['def', 'att', 'wall'].includes(B.scen)) return [];
   const A = attTeam(), D = defTeam(), E = (t, team, kind, pass) => ({ t, type: 'veh', team, kind, pass, done: false });
-  if (B.scen === 'def') return [E(100, A, 'btr', 5), E(230, A, 'bmp', 4)];
+  if (B.scen === 'def') return [E(100, A, 'btr', 5), E(150, D, 'bmp', 3), E(230, A, 'bmp', 4)];
   if (B.scen === 'att') return [E(80, A, 'btr', 5), E(210, D, 'bmp', 3)];
   return [E(60, 'h', 'btr', 5), E(75, 'r', 'btr', 5), E(190, 'h', 'bmp', 4), E(205, 'r', 'bmp', 4)];
 }
 // кампания: бронетехника в обычном бою — выходит из-за своих порядков, высаживает десант и поддерживает огнём с дистанции
+// медиана положения своих — по основной массе, без дальних дозоров
+function teamMed(team) { const xs = [], zs = []; for (const u of units) if (u.alive && !u.down && u.team === team && !u.veh) { xs.push(u.pos.x); zs.push(u.pos.z); } if (!xs.length) return null; xs.sort((a, b) => a - b); zs.sort((a, b) => a - b); const m = xs.length >> 1; return new V3(xs[m], 0, zs[m]); }
 function teamC(team) { const c = new V3(); let n = 0; for (const u of units) if (u.alive && !u.down && u.team === team && !u.veh) { c.add(u.pos); n++; } return n ? c.divideScalar(n) : null; }
 function campVeh(e) {
   if (!BATTLE_MAP || !B.active) return;
@@ -4606,8 +4608,11 @@ function campVeh(e) {
   const msg = e.msg || (v.K.name + (n ? ' с десантом' : ''));
   if (isFriend(team)) cmdSay('К нам вышла бронетехника: ' + msg); else feed('Противник ввёл технику: ' + msg, 'bad');
 }
+// у противника рядом броня с ПТУР — машина с десантом встаёт заранее, десант спешивается, не дожидаясь, пока сожгут вместе с ним
+function armThreat(v) { const en = teamC(enemyTeam(v.team)); return !!en && Math.hypot(v.pos.x - en.x, v.pos.z - en.z) < 700 && VEH.some((o) => o.alive && o.team !== v.team && o.crew.gun && o.K.atgm && o.pos.distanceTo(v.pos) < 1400); }
 function campVehDest(v) {
   const C = v.campV; if (!C) return null;
+  if (C.g && !C.dropped && v.pass.some((u) => u.squad === C.g) && armThreat(v)) return null;
   if (v.hp < v.K.hp * 0.35 || v.sys.eng < 0.3) return C.home;
   const en = teamC(enemyTeam(v.team)); if (!en) return null;
   const dx = v.pos.x - en.x, dz = v.pos.z - en.z, d = Math.hypot(dx, dz) || 1;
@@ -4615,6 +4620,8 @@ function campVehDest(v) {
   // штурм: своя пехота уже на позиции противника, а его там мало — броня подходит вплотную и добивает
   let foeN = 0, ownN = 0; for (const u of units) { if (!u.alive || u.down || u.veh) continue; const d2 = Math.hypot(u.pos.x - en.x, u.pos.z - en.z); if (d2 < 140) { if (u.team === v.team) ownN++; else foeN++; } }
   if (ownN >= 3 && ownN >= foeN * 0.8) { stand = 45; if (!C.asl) { C.asl = true; if (isFriend(v.team)) feed(v.K.name + ': пехота на позиции — броня идёт на штурм!', 'me'); } }
+  // броня обороны не обгоняет свою пехоту больше чем на 40 м — поддерживает огнём из-за её спин
+  if (!C.asl && !WALL() && !B.match && v.team === defTeam()) { const own = teamMed(v.team); if (own) stand = Math.max(stand, Math.hypot(own.x - en.x, own.z - en.z) - 40); }
   if (d < stand + 15) return null;   // на рубеже: стоим, ведём огонь
   for (let k = stand; k < d; k += 25) { const x = en.x + dx / d * k, z = en.z + dz / d * k; if (terrainH(x, z) > -0.5) return new V3(x, terrainH(x, z), z); }
   return null;
@@ -4625,10 +4632,13 @@ function campVehTick() {
     const C = v.campV; if (!C || !C.g || !v.alive || C.dropped) continue;
     const inV = v.pass.filter((u) => u.squad === C.g);
     if (!inV.length) { C.dropped = true; continue; }
-    if ((v.ai && v.ai.arr && Math.abs(v.sp) < 1.2 && B.t - (C.t0 || (C.t0 = B.t)) > 3) || v.hp < v.K.hp * 0.6) {
+    // попадание — десант сразу из машины
+    if ((v.ai && v.ai.arr && Math.abs(v.sp) < 1.2 && B.t - (C.t0 || (C.t0 = B.t)) > 3) || v.hp < v.K.hp * 0.85) {
       C.dropped = true; let i = 0;
       for (const u of inV) { v.pass.splice(v.pass.indexOf(u), 1); vehDismount(v, u, i++); }
-      const en = teamC(enemyTeam(v.team)); C.g.phase = 'march'; C.g.route = en ? [[en.x, en.z]] : null; C.g.wi = 0;
+      const en = teamC(enemyTeam(v.team)), own = teamC(v.team), defT = !WALL() && !B.match && v.team === defTeam();
+      // подкрепление обороны занимает рубеж рядом со своими, а не бежит в контратаку
+      const tgt = defT && own ? own : en; C.g.phase = 'march'; C.g.route = tgt ? [[tgt.x, tgt.z]] : null; C.g.wi = 0;
       if (isFriend(v.team)) feed(C.g.name + ': десант спешился', 'me');
     }
   }
@@ -5733,7 +5743,7 @@ function vehDest(v) {
 function vehGo(v, dest, dt, stopR) {
   const A = v.ai;
   if (A.rev > 0) { A.rev -= dt; vehDrive(v, -1, A.revS, dt); return; }
-  if (!dest) { vehDrive(v, 0, 0, dt); A.arr = true; return; }
+  if (!dest) { vehDrive(v, v.sp > 0.4 ? -1 : v.sp < -0.4 ? 1 : 0, 0, dt); A.arr = true; return; }   // на месте — тормозим, а не катимся под уклон
   const dx = dest.x - v.pos.x, dz = dest.z - v.pos.z, d = Math.hypot(dx, dz), da = angDiff(faceYaw(dx, dz), v.yaw);
   A.arr = d < (stopR || 8) + 4;
   // скорость под дистанцию: тормозим заранее, на крутом повороте — сбавляем
@@ -6440,7 +6450,7 @@ $('endWatch').addEventListener('click', () => {
 
 HOOK.startBattle = startBattle;
 HOOK.stopBattle = stopBattle;
-HOOK._dbg = { PT, VEH, VK, rockets, launchAtgm, MINES, mineAdd, sapperTick, minesTick, vehFaceFrom, vehBlocked, vehEnter, vehExit, vehSeat, vehSpawn, vehDrive, vehBlast, vehBullet, vehBoardReq, squads, motorTick, bagMesh, BUILT, advSpawnOpts, smokeAt: (x, z) => makeSmoke(new V3(x, terrainH(x, z), z), rnd(12, 15), 80), SOLID, ELEV, hurtPlayer, downHuman, retreatTo, orderTo, POI, CCP, elevY, takeOver, killDowned, playerDie, drops, crates, units, B, PL, explode, squads, covers, partDamage, hurtHuman, TK, smokes, nests, mortars, squadCmd, grenades, raiseAlarm, smokeBetween, visibleNow, los };
+HOOK._dbg = { campVehDest, teamMed, teamC, PT, VEH, VK, rockets, launchAtgm, MINES, mineAdd, sapperTick, minesTick, vehFaceFrom, vehBlocked, vehEnter, vehExit, vehSeat, vehSpawn, vehDrive, vehBlast, vehBullet, vehBoardReq, squads, motorTick, bagMesh, BUILT, advSpawnOpts, smokeAt: (x, z) => makeSmoke(new V3(x, terrainH(x, z), z), rnd(12, 15), 80), SOLID, ELEV, hurtPlayer, downHuman, retreatTo, orderTo, POI, CCP, elevY, takeOver, killDowned, playerDie, drops, crates, units, B, PL, explode, squads, covers, partDamage, hurtHuman, TK, smokes, nests, mortars, squadCmd, grenades, raiseAlarm, smokeBetween, visibleNow, los };
 HOOK.nextWeapon = function () {
   if (!B.active) { SS.selectRifle(S.rifle + 1); return; }
   if (B.mounted || B.mortarMode) return;
