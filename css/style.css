@@ -468,6 +468,17 @@ body.drive #joy{display:none!important}
 #vGas{background:rgba(40,80,30,.42);border-color:rgba(160,230,140,.5)}
 #vBrake{background:rgba(90,30,20,.42);border-color:rgba(255,180,160,.45)}
 body.drive #bMed{left:auto!important;top:auto!important;right:calc(34px + var(--sr))!important;bottom:calc(150px + var(--sb))!important}
+/* за рулём служебные кнопки — у педалей, а не посреди дороги */
+body.drive #bUse{left:auto!important;top:auto!important;right:calc(122px + var(--sr))!important;bottom:calc(110px + var(--sb))!important}
+body.drive #bSeat{left:auto!important;top:auto!important;right:calc(196px + var(--sr))!important;bottom:calc(26px + var(--sb))!important}
+body.drive #bVSmoke{left:auto!important;top:auto!important;right:calc(196px + var(--sr))!important;bottom:calc(76px + var(--sb))!important}
+body.drive #bTroops{left:auto!important;top:auto!important;right:calc(246px + var(--sr))!important;bottom:calc(76px + var(--sb))!important}
+/* наводчик: служебные кнопки — на свободных местах дуги у кнопки огня, перекрестие свободно */
+body.inveh:not(.drive) #bUse{left:calc(76.38vw - 23px)!important;top:calc(55.98vh - 23px)!important}
+body.inveh:not(.drive) #bSeat{left:calc(80.38vw - 20px)!important;top:calc(48.85vh - 20px)!important}
+body.inveh:not(.drive) #bVSmoke{left:calc(74.74vw - 19px)!important;top:calc(77.6vh - 19px)!important}
+body.inveh:not(.drive) #bTroops{left:calc(77.56vw - 19px)!important;top:calc(87vh - 19px)!important}
+body.inveh:not(.drive) #bAtgm{left:calc(83.55vw - 20px)!important;top:calc(92.1vh - 20px)!important}
 /* плашка техники — внизу, не закрывает обзор */
 #vehHud{top:auto!important;bottom:calc(10px + var(--sb));background:rgba(10,14,8,.45);padding:4px 10px;border-radius:10px}
 body.inveh:not(.drive) #vehHud{bottom:calc(64px + var(--sb))}
