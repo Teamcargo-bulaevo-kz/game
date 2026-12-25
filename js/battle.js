@@ -3167,6 +3167,18 @@ function evacTick(DT, AT) {
     const v = room(); if (v && vehBoard(v, u, 'pass')) E.n++;
   }
   const plIn = B.veh && vs.includes(B.veh.v), me = PL.team === DT;
+  // отставшие (снайперы, расчёты без отделения, отделение игрока, когда он уже в машине) — тоже к транспорту
+  if (B.t > (E.sweepT || 0)) { E.sweepT = B.t + 6;
+    for (const u of units) {
+      if (u.team !== DT || !u.alive || u.down || u.veh || u.carry) continue;
+      const d = Math.hypot(u.pos.x - E.pos.x, u.pos.z - E.pos.z); if (d < 20 || d > 900) continue;
+      const sq = u.squad; if (sq && !sq.player && sq.bm) continue; if (sq && sq.player && PL.alive && !plIn) continue;
+      if (u.dest && Math.hypot(u.dest.x - E.pos.x, u.dest.z - E.pos.z) < 30 && u.state === 'move') continue;
+      if (u.nest) { u.nest.crew = u.nest.crew.filter((c) => c !== u); u.nest = null; }
+      if (u.mortar) { u.mortar.crew = u.mortar.crew.filter((c) => c !== u); u.mortar = null; } u.mortarU = false;
+      sendTo(u, null, Math.random() * 2, E.pos.clone().add(_v.set(gauss() * 8, 0, gauss() * 8)), true);
+    }
+  }
   const left = units.filter((u) => u.team === DT && u.alive && !u.down && !u.veh && Math.hypot(u.pos.x - E.pos.x, u.pos.z - E.pos.z) < 400).length;
   if (me && PL.alive && !plIn && Math.hypot(PL.pos.x - E.pos.x, PL.pos.z - E.pos.z) < 30 && !E.hint) { E.hint = true; feed('Вы в зоне эвакуации: садитесь в БТР («ИСПОЛЬЗОВАТЬ» у машины)', 'me'); }
   if (!E.warn && E.until - B.t < 30) { E.warn = true; if (me) cmdSay('Транспорт уходит через 30 секунд!'); }
@@ -6424,7 +6436,7 @@ function endBattle(win, why, final) {
   const mm = Math.floor(B.t / 60), ss = Math.round(B.t % 60);
   const hAll = units.filter((u) => u.team === 'h').length, rAll = units.filter((u) => u.team === 'r').length;
   const iAtt = B.side === attTeam();
-  $('endE').textContent = final ? (win ? (WALL() ? 'Противник разбит' : iAtt ? 'Высота взята' : 'Высота удержана, атака отбита') : 'Бой проигран') : 'Вы выбыли из боя';
+  $('endE').textContent = final ? (win ? (WALL() ? 'Противник разбит' : iAtt ? (B.fallback ? 'Деревня взята' : 'Высота взята') : B.evac ? 'Атака выдохлась — отход прикрыт' : B.fallback ? 'Деревня удержана, атака отбита' : 'Высота удержана, атака отбита') : 'Бой проигран') : 'Вы выбыли из боя';
   $('endT').textContent = final ? (win ? 'Победа' : why) : why;
   const R = roleOf(), v = R.val();
   $('endP').innerHTML = 'Длительность: ' + mm + ' мин ' + ss + ' с<br>Роботов уничтожено: ' + B.robotsKilled + ' из ' + rAll + (B.side === 'r' ? ' (+ вы)' : '') + '<br>Людей выбыло: ' + B.humansDown + ' из ' + hAll + (B.side === 'h' ? ' (+ вы)' : '') +
