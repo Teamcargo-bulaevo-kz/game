@@ -2547,11 +2547,18 @@ tapButton($('bFob'), () => { if (HOOK.buildFob) HOOK.buildFob(); });
 tapButton($('bUse'), () => { if (HOOK.use) HOOK.use(); });
 tapButton($('weapon'), toggleWeaponList);
 // педали и руль за рулём: удержание — газ/тормоз, стрелки — руль
-const PAD = { gas: 0, brake: 0, l: 0, r: 0 };
+const PAD = { gas: 0, brake: 0, l: 0, r: 0, cruise: false };
+function padCruise(on) { PAD.cruise = !!on; const g = $('vGas'); if (g) { g.classList.toggle('cruise', PAD.cruise); g.classList.toggle('on', PAD.cruise); } if (!on) PAD.gas = 0; else PAD.gas = 1; if (on && HOOK.toast) HOOK.toast('Круиз: газ зафиксирован. ТОРМОЗ — снять'); }
+PAD.reset = () => { PAD.gas = PAD.brake = PAD.l = PAD.r = 0; padCruise(false); ['vGas', 'vBrake', 'vLeft', 'vRight'].forEach((id) => { const e = $(id); if (e) e.classList.remove('on'); }); };
 [['vGas', 'gas'], ['vBrake', 'brake'], ['vLeft', 'l'], ['vRight', 'r']].forEach(([id, k]) => {
   const el = $(id); if (!el) return; let pid = null;
-  el.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); audioInit(); pid = e.pointerId; PAD[k] = 1; el.classList.add('on'); try { el.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ } });
-  const up = (e) => { if (e.pointerId !== pid) return; pid = null; PAD[k] = 0; el.classList.remove('on'); };
+  el.addEventListener('pointerdown', (e) => {
+    e.preventDefault(); e.stopPropagation(); audioInit(); pid = e.pointerId; PAD[k] = 1; el.classList.add('on'); try { el.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
+    // круиз: двойное нажатие на ГАЗ держит газ; ТОРМОЗ снимает
+    if (k === 'gas') { const now = performance.now(); if (now - (PAD.gasT || 0) < 450) padCruise(!PAD.cruise); PAD.gasT = now; }
+    if (k === 'brake' && PAD.cruise) padCruise(false);
+  });
+  const up = (e) => { if (e.pointerId !== pid) return; pid = null; if (!(k === 'gas' && PAD.cruise)) { PAD[k] = 0; el.classList.remove('on'); } };
   el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up); el.addEventListener('lostpointercapture', up);
 });
 // круговое меню «Ещё»: функции по кругу; нажать и отпустить на пункте — одним движением, или открыть и выбрать

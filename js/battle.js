@@ -5970,6 +5970,7 @@ HOOK.vehCam = function (cam, dt) {
 const S0ok = (v) => v.sys.eng > 0;   // привод башни от бортсети: без мотора — вручную, медленнее
 // плашка техники: название, место, скорость, передача, состояние узлов
 function vehHudSync(on) {
+  if (!on && SS.PAD && SS.PAD.reset && (SS.PAD.cruise || SS.PAD.gas)) SS.PAD.reset();
   const h = $('vehHud'), bs = $('bSeat'); if (h) h.hidden = !on; if (bs) bs.hidden = !on;
   { const e = $('bVSmoke'); if (e) e.hidden = !(on && B.veh && B.veh.v.K.smk); } { const e = $('bTroops'); if (e) e.hidden = !on; } { const e = $('bAtgm'); if (e) e.hidden = !(on && B.veh && B.veh.seat === 'gun' && B.veh.v.K.atgm); }
   document.body.classList.toggle('inveh', !!on); document.body.classList.toggle('drive', !!(on && B.veh && B.veh.seat === 'drive'));
@@ -6593,6 +6594,17 @@ HOOK.update = function (dt, sdt) {
       d.divideScalar(L); const a = Math.acos(clamp(d.dot(cd), -1, 1)); if (a < ba) { ba = a; bw = [faceYaw(d.x, d.z), Math.asin(clamp(d.y, -1, 1))]; }
     }
     if (bw) { const k = Math.min(1, dt * 2.2); P.yaw += angDiff(bw[0], P.yaw) * k; P.pitch += (bw[1] - P.pitch) * k; }
+  }
+  // наводчик в технике: прицел мягко доводится к точке упреждения по замеченной цели рядом с перекрестием
+  if (S.assist && PL.alive && B.veh && B.veh.seat === 'gun' && B.active) {
+    const rf = SS.curRifle(), cd = _v.set(0, 0, -1).applyQuaternion(camera.quaternion); let bw = null, ba = 0.024;
+    for (const [e, k] of TK[PL.team]) {
+      if (!e.alive || e.isPlayer || B.t - k.t > 2) continue;
+      const tp = aimPointOf(e, 'torso', _v2), L = tp.distanceTo(camera.position); if (L > 1400 || L < 8) continue;
+      const tof = L / (rf.mv * 0.85); _v3.copy(tp).addScaledVector(e.vel || _a.set(0, 0, 0), tof);   // падение пули добавит автоприцел (HOOK.autoElev)
+      const d = _v3.sub(camera.position).normalize(), a = Math.acos(clamp(d.dot(cd), -1, 1)); if (a < ba) { ba = a; bw = [faceYaw(d.x, d.z), Math.asin(clamp(d.y, -1, 1))]; }
+    }
+    if (bw) { const k = Math.min(1, dt * 2.6); P.yaw += angDiff(bw[0], P.yaw) * k; P.pitch += (bw[1] - P.pitch) * k; }
   }
   if (B.mounted) { const n = B.mounted; n.piv.rotation.y = P.yaw; n.piv.rotation.x = P.pitch; }
   // HUD
