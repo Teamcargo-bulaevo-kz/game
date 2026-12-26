@@ -4734,11 +4734,13 @@ function staffTick(team) {
     if (me) feed(g.name + ': возвращаемся на рубеж', 'me');
   }
   // 4) броня из резерва: стоит на базе без дела — штаб выводит её на огневую поддержку
+  const aiArm = VEH.filter((v) => v.alive && v.team === team && v.campV).length;
   for (const v of VEH) {
+    if (aiArm >= 2 || B.t < (S0.resT || 0)) break;   // в бою не больше двух машин под ИИ, резерв — не чаще раза в 90 с
     if (!v.alive || v.team !== team || v.campV || v.crew.drive || v.evacV || (B.veh && B.veh.v === v)) continue;
     const wait = v.kind === 'btr' ? 90 : v.kind === 'tigr' ? 150 : 260;
     if (B.t < wait || (PL.alive && PL.team === team && Math.hypot(PL.pos.x - v.pos.x, PL.pos.z - v.pos.z) < 60)) continue;
-    vehCrewAdd(v, 'drive'); if (!v.crew.gun) vehCrewAdd(v, 'gun'); v.campV = { home: v.pos.clone() }; v.crewed = true;
+    vehCrewAdd(v, 'drive'); if (!v.crew.gun) vehCrewAdd(v, 'gun'); v.campV = { home: v.pos.clone() }; v.crewed = true; S0.resT = B.t + 90;
     if (me) feed('Штаб: ' + v.K.name + ' из резерва — на огневую поддержку', 'me'); else feed('Противник вывел из резерва ' + v.K.name, 'bad');
   }
 }
@@ -6043,7 +6045,7 @@ function vehSeat() {
   B.veh.seat = to; gunVis(v, to !== 'gun');
   if (to === 'gun') { B.prevW = B.prevW != null ? B.prevW : S.rifle; plGun(v); P.yaw = v.yaw + v.tur.rotation.y; P.pitch = 0; v.lastYaw = v.yaw; v.lastP = vehGunPitchBase(v); }
   else { SS.selectRifle(B.prevW != null && !RIFLES[B.prevW].mounted ? B.prevW : B.loadout[0]); P.yaw = v.yaw; P.pitch = -0.12; }
-  SS.sfx('rustle', 0.4); feed(to === 'gun' ? 'Пересел к пулемёту' : 'Пересел за руль', 'me'); vehHudSync(true);
+  SS.sfx('rustle', 0.4); feed(to === 'gun' ? (B.veh && B.veh.v.kind === 'bmp' ? 'Пересел к пушке' : 'Пересел к пулемёту') : 'Пересел за руль', 'me'); vehHudSync(true);
 }
 HOOK.vehGunSwap = function () {
   if (!B.veh || B.veh.seat !== 'gun') return; const v = B.veh.v; if (v.K.wpn.length < 2) return;

@@ -482,6 +482,8 @@ body.inveh:not(.drive) #bTroops{left:calc(77.56vw - 19px)!important;top:calc(87v
 body.inveh:not(.drive) #bAtgm{left:calc(83.55vw - 20px)!important;top:calc(92.1vh - 20px)!important}
 /* плашка техники — внизу, не закрывает обзор */
 #vehHud{top:auto!important;bottom:calc(10px + var(--sb));background:rgba(10,14,8,.45);padding:4px 10px;border-radius:10px}
-body.inveh:not(.drive) #vehHud{bottom:calc(64px + var(--sb))}
+body.inveh:not(.drive) #vehHud{bottom:calc(50px + var(--sb));flex-direction:row;gap:8px;padding:2px 8px;background:rgba(10,14,8,.3)}
+body.inveh:not(.drive) #vehHud span{display:none}
+body.inveh:not(.drive) #vehHud i{width:70px;height:4px}
 #vehHud b{font-size:10.5px!important}
 #vehHud span{font-size:10.5px!important}
