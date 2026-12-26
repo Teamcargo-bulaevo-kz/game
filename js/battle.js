@@ -5172,7 +5172,7 @@ const VK = {
   // БМП-2: гусеницы (разворот на месте), 30-мм пушка 2А42 + ПКТ, ПТУР «Конкурс» (4 ракеты), десант 7 чел. через кормовые двери, плавает
   bmp: { name: 'БМП-2', short: 'БМП-2', hp: 900, mass: 14300, kw: 220, G: [4.5, 8.5, 13, 18, 24], f0: 5, brake: 7, crr: 0.05, cda: 6, rev: 4,
     L: 3, steer: 0.42, steerV: 7, steerR: 1.5, yawK: 6.5, grip: 0.9, len: 6.7, wid: 3.15, wr: 0.33, swim: true, pitchK: 0.008, rollK: 0.01, eng: 'f',
-    track: true, trR: 1.1, atgm: 4,
+    track: true, trR: 1.1, atgm: 6,
     arm: { f: 9000, s: 4500, r: 3800, t: 3800, tur: 5500 }, rpg: { f: 0.8, s: 1.1, r: 1.3, t: 1.2, tur: 0.95 }, blast: 0.05, nearK: 0.5, grenK: 0.1,
     seats: { drive: [-0.75, 1.0, -2.2], gun: [0.2, 1.5, -0.45], pass: [0, 1.0, 1.8] }, cap: 7, smk: 6,
     camD: 11, camH: 4.2, respawn: 150, wpn: ['2a42', 'pkt'], trav: 1.8, stab: 0.85, elev: [-0.09, 1.2], sight: [-0.4, 0.62, -0.35], turY: 1.86, turZ: -0.45,
