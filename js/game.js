@@ -206,7 +206,7 @@ const RIFLES = [
 RIFLES.forEach((r) => { r.type = 'sniper'; });
 RIFLES.push(
   { id: 'ak',  name: 'АК-74М', full: 'Автомат Калашникова', org: 'RU', type: 'auto', cal: '5,45×39 · 7Н6, 3,4 г', mv: 900, bc: 0.168, g: 3.4, sh: 0.045, mag: 30, rpm: 650, recoil: 0.3, sg: 1.4, scope: 'iron_ak', disp: 0.9, look: 'ak' },
-  { id: 'pkm', name: 'ПКМ', full: 'Пулемёт Калашникова', org: 'RU', type: 'auto', cal: '7,62×54R · ЛПС, 9,6 г', mv: 825, bc: 0.19, g: 9.6, sh: 0.05, mag: 100, rpm: 650, recoil: 0.5, sg: 1.5, scope: 'iron_pkm', disp: 1.0, look: 'pkm' },
+  { id: 'pkm', name: 'ПКМ', full: 'Пулемёт Калашникова', org: 'RU', type: 'auto', cal: '7,62×54R · ЛПС, 9,6 г', mv: 825, bc: 0.19, g: 9.6, sh: 0.05, mag: 100, rpm: 650, recoil: 0.42, sg: 1.5, scope: 'iron_pkm', disp: 1.0, look: 'pkm' },
   { id: 'm4',  name: 'M4A1', full: 'Карабин, США', org: 'NATO', type: 'auto', cal: '5,56×45 NATO · M855, 4 г', mv: 910, bc: 0.151, g: 4.0, sh: 0.065, mag: 30, rpm: 800, recoil: 0.28, sg: 1.3, scope: 'iron_m4', disp: 0.8, look: 'm4' },
   { id: 'rpg', name: 'РПГ-7В', full: 'Ручной гранатомёт', org: 'RU', type: 'rocket', cal: 'ПГ-7ВЛ · кумулятивная граната', mv: 117, bc: 0.1, g: 2600, sh: 0, mag: 1, recoil: 0.6, sg: 0, scope: 'pgo', disp: 1.2, look: 'rpg' },
 );
@@ -2147,6 +2147,7 @@ function aimedTarget(origin, dir) {
 }
 const tracerMats = {};
 function spawnBullet(o) {
+  if (window.__bl && o.player) window.__bl.push(o.dir.clone());   // журнал выстрелов для тестов
   if (bullets.length > 260) return null;
   const d = o.dir;
   const b = {
@@ -2197,7 +2198,7 @@ function fire() {
   const tr = S.tracers && (!auto || STATS.shots % (rf.id === 'pkm' || rf.id === 'kpvt' ? 2 : 3) === 0) ? (rf.veh ? 0xff5a26 : 0xff9a3c) : 0;
   const b = spawnBullet({ team: HOOK.playerTeam || 'h', player: true, rf, origin, dir: d, mv, tracer: tr, aim: aimedTarget(origin, dir), aimDir: dir });
   // отдача, звук, вспышка
-  const sk = stOf().kick * rf.recoil;
+  const sk = stOf().kick * rf.recoil * (rf.veh ? 0.45 : 1);   // турель техники держит отдачу
   const rk = 0.4 + 0.6 * REST.k;
   REC.v += 0.75 * sk * (auto ? 0.6 : 1) * rk;
   P.yaw += gauss() * (auto ? 0.0012 : 0.0025) * sk * (P.stance === 2 ? 0.4 : 1) * rk;

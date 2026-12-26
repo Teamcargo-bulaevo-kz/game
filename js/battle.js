@@ -2579,7 +2579,7 @@ function updateHuman(u, dt) {
   const acc = 1 + 1.6 * Math.exp(-u.aimT * 1.5);
   // стресс боя: в среднем ~70% от «тировой» меткости, под огнём хуже
   const stress = 1.25 * (1 + Math.min(4, u.supp) * 0.12) * (u.hp < 50 ? 1.2 : 1);
-  const base = ({ rifle: 2.6, lead: 2.5, medic: 2.8, mg: 3.2, sniper: 0.55, rpg: 1 }[u.cls] || 2.6) * acc * (1 + D / 700) * stress * (B.skill ? skillOf(u).spread : 1);
+  const base = ({ rifle: 2.6, lead: 2.5, medic: 2.8, mg: 2.0, sniper: 0.55, rpg: 1 }[u.cls] || 2.6) * (u.cls === 'mg' && (u.prone || u.crouch > 0.5) ? 0.8 : 1) * acc * (1 + D / 700) * stress * (B.skill ? skillOf(u).spread : 1);
   const size = t.isPlayer ? 0.6 / pEvade() : isBot(t) ? 0.7 : 0.45;
   const pHit = Math.min(1, Math.pow(size / (base * 0.001 * D + 1e-3), 2));
   if (pHit < 0.035 && u.cls !== 'mg') { u.cool = 0.6; return; }
@@ -2646,7 +2646,7 @@ function hmgCrew(u, dt) {
   if (u.burst <= 0) u.burst = Math.round(rnd(8, 18));
   const muz = n.piv.localToWorld(new V3(0, 0.02, -1.75));
   const dir = new V3(0, 0, -1).applyQuaternion(n.piv.quaternion);
-  const spr = 0.0022 * (1 + D / 900);
+  const spr = 0.0015 * (1 + D / 1000);   // станковый пулемёт на треноге — кучно
   dir.x += gauss() * spr; dir.y += gauss() * spr; dir.normalize();
   SS.spawnBullet({ team: 'h', rf: n.wp, origin: muz, dir, mv: n.wp.mv, tracer: S.tracers ? 0xff5a26 : 0, owner: u, dt: 0.003 });
   flashFX(muz, true); u.firedT = B.t; n.firedT = B.t;
@@ -5159,14 +5159,14 @@ const VK = {
     L: 3.3, steer: 0.6, steerV: 11, steerR: 3.4, yawK: 8, grip: 0.85, len: 5.7, wid: 2.4, wr: 0.5, swim: false, pitchK: 0.011, rollK: 0.016, eng: 'f',
     arm: { f: 4200, s: 3600, r: 3600, t: 2500, tur: 2500 }, rpg: { f: 0.95, s: 1.2, r: 1.25, t: 1.2, tur: 1 }, blast: 0.3, nearK: 0.8, grenK: 0.35,
     seats: { drive: [-0.5, 0.9, -0.35], gun: [0, 1.02, 0.62], pass: [0.35, 0.9, 1.0] }, cap: 4, open: true,
-    camD: 8.5, camH: 3.0, respawn: 60, wpn: ['kordv'], trav: 2.6, elev: [-0.2, 0.95], sight: [0, 0.6, 0.45], turY: 2.22, turZ: 0.62,
+    camD: 8.5, camH: 3.0, respawn: 60, wpn: ['kordv'], trav: 3.2, stab: 0.2, elev: [-0.2, 0.95], sight: [0, 0.6, 0.45], turY: 2.22, turZ: 0.62,
     boxes: [[[-1.2, 0.5, -2.85], [1.2, 2.2, 2.85]]], doorZ: [-0.1, 1.1],
     wheels: [[-1.0, -1.65, 1], [1.0, -1.65, 1], [-1.0, 1.65, 0], [1.0, 1.65, 0]] },
   btr: { name: 'БТР-80', short: 'БТР-80', hp: 1000, mass: 13600, kw: 191, G: [4, 8, 12.5, 17, 22], f0: 4.5, brake: 6, crr: 0.035, cda: 6.5, rev: 4.5,
     L: 2.9, steer: 0.55, steerV: 10, steerR: 2.6, yawK: 6.5, grip: 0.8, len: 7.65, wid: 2.9, wr: 0.56, swim: true, pitchK: 0.008, rollK: 0.011, eng: 'r',
     arm: { f: 13000, s: 5500, r: 4500, t: 4000, tur: 5500 }, rpg: { f: 0.65, s: 1.0, r: 1.3, t: 1.15, tur: 0.9 }, blast: 0.05, nearK: 0.5, grenK: 0.1,
     seats: { drive: [-0.55, 0.95, -2.7], gun: [0, 1.3, -0.9], pass: [0, 0.95, 0.9] }, cap: 7, smk: 6,
-    camD: 11.5, camH: 4.2, respawn: 120, wpn: ['kpvt', 'pkt'], trav: 1.5, elev: [-0.07, 0.95], sight: [-0.3, 0.42, -0.1], turY: 2.0, turZ: -0.9,
+    camD: 11.5, camH: 4.2, respawn: 120, wpn: ['kpvt', 'pkt'], trav: 2.1, stab: 0.4, elev: [-0.07, 0.95], sight: [-0.3, 0.42, -0.1], turY: 2.0, turZ: -0.9,
     boxes: [[[-1.45, 0.47, -3.85], [1.45, 2.02, 3.8]], [[-0.72, 2.0, -1.62], [0.72, 2.45, -0.18]]], doorZ: [0.07],
     wheels: [-2.05, -0.7, 0.83, 2.18].flatMap((z, i) => [[-1.3, z, i === 0 ? 1 : i === 1 ? 0.62 : 0], [1.3, z, i === 0 ? 1 : i === 1 ? 0.62 : 0]]) },
   // БМП-2: гусеницы (разворот на месте), 30-мм пушка 2А42 + ПКТ, ПТУР «Конкурс» (4 ракеты), десант 7 чел. через кормовые двери, плавает
@@ -5175,11 +5175,11 @@ const VK = {
     track: true, trR: 1.1, atgm: 4,
     arm: { f: 9000, s: 4500, r: 3800, t: 3800, tur: 5500 }, rpg: { f: 0.8, s: 1.1, r: 1.3, t: 1.2, tur: 0.95 }, blast: 0.05, nearK: 0.5, grenK: 0.1,
     seats: { drive: [-0.75, 1.0, -2.2], gun: [0.2, 1.5, -0.45], pass: [0, 1.0, 1.8] }, cap: 7, smk: 6,
-    camD: 11, camH: 4.2, respawn: 150, wpn: ['2a42', 'pkt'], trav: 1.2, elev: [-0.09, 1.2], sight: [-0.4, 0.62, -0.35], turY: 1.86, turZ: -0.45,
+    camD: 11, camH: 4.2, respawn: 150, wpn: ['2a42', 'pkt'], trav: 1.8, stab: 0.85, elev: [-0.09, 1.2], sight: [-0.4, 0.62, -0.35], turY: 1.86, turZ: -0.45,
     boxes: [[[-1.45, 0.4, -3.4], [1.45, 1.86, 3.3]], [[-0.85, 1.86, -1.25], [0.85, 2.42, 0.35]]], doorZ: [2.7],
     wheels: [-2.45, -1.5, -0.55, 0.4, 1.35, 2.3].flatMap((z) => [[-1.36, z, 0], [1.36, z, 0]]) },
 };
-const AMMO0 = { kpvt: 500, pkt: 2000, kordv: 450, '2a42': 500 };
+const AMMO0 = { kpvt: 1000, pkt: 3000, kordv: 900, '2a42': 800 };
 const vehMat = SS.matPatch(LIT({ vertexColors: true }, 0x2a2a26));
 const wreckMat = SS.matPatch(new THREE.MeshLambertMaterial({ vertexColors: true, color: 0x3a342e }));
 const VGEO = {};
@@ -5726,7 +5726,7 @@ function vehCrew(u, dt) {
   if (u.burst <= 0) u.burst = Math.round(v.gunW === 'kpvt' ? rnd(4, 9) : v.gunW === '2a42' ? rnd(3, 6) : rnd(8, 16));
   v.g.updateMatrixWorld(true);
   const muz = v.muz.getWorldPosition(new V3()), dir = new V3(0, 0, -1).applyQuaternion(v.gunPiv.getWorldQuaternion(_q));
-  const spr = 0.003 * (1 + D / 700) + 0.005 * Math.abs(v.sp) / 10 + Math.abs(v.sus.pv) * 0.02;
+  const spr = 0.0018 * (1 + D / 850) + 0.003 * Math.abs(v.sp) / 10 * (1 - (K.stab || 0)) + Math.abs(v.sus.pv) * 0.012 * (1 - (K.stab || 0));
   dir.x += gauss() * spr; dir.y += gauss() * spr; dir.normalize();
   SS.spawnBullet({ team: T, rf: v.wp, origin: muz, dir, mv: v.wp.mv, tracer: S.tracers && (v.gunW !== 'pkt' || u.burst % 3 === 0) ? 0xff5a26 : 0, owner: u, dt: 0.003 });
   flashFX(muz, true); u.firedT = B.t; SS.sndShotFar(muz.distanceTo(camera.position), true, false);
@@ -5945,12 +5945,13 @@ HOOK.vehCam = function (cam, dt) {
   const v = B.veh.v, K = v.K; dt = dt || 0.016;
   if (B.veh.seat === 'gun') {
     // башня не стабилизирована: поворот и качка корпуса уводят прицел; привод башни — с конечной скоростью
-    const dy = angDiff(v.yaw, v.lastYaw); v.lastYaw = v.yaw; P.yaw += dy;
+    // стабилизатор (у БМП-2 — двухплоскостной): часть поворота и качки корпуса башня гасит сама
+    const stab = K.stab || 0, dy = angDiff(v.yaw, v.lastYaw); v.lastYaw = v.yaw; P.yaw += dy * (1 - stab);
     const jam = v.sys.tur < 0.2, tr = K.trav * (v.sys.tur < 0.6 ? 0.5 : 1) * (S0ok(v) ? 1 : 0.6);
     const want = angDiff(P.yaw, v.yaw), cur = v.tur.rotation.y;
     v.tur.rotation.y = jam ? cur : cur + clamp(angDiff(want, cur), -tr * dt, tr * dt);
     P.yaw = v.yaw + v.tur.rotation.y;
-    const pb = vehGunPitchBase(v); P.pitch += (pb - v.lastP) * 0.85; v.lastP = pb;
+    const pb = vehGunPitchBase(v); P.pitch += (pb - v.lastP) * 0.85 * (1 - stab); v.lastP = pb;
     const rel = clamp(P.pitch - pb, K.elev[0], K.elev[1]); P.pitch = pb + rel; v.gunPiv.rotation.x = rel;
     v.g.updateMatrixWorld(true); v.sight.getWorldPosition(_vq); cam.position.copy(_vq);
     cam.rotation.z += ((v.roll + v.sus.r) * Math.cos(v.tur.rotation.y) + (v.pitch + v.sus.p) * Math.sin(v.tur.rotation.y)) * 0.8;
