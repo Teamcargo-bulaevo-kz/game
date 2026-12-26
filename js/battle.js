@@ -4685,7 +4685,7 @@ function staffTick(team) {
       if (!g.bm && B.t > (g.reT || 0)) { g.reT = B.t + 8; boundMove(g, q.pos.clone(), null); }
       continue;
     }
-    if (!rear || q.n < 2) continue;
+    if (!rear || q.n < 2 || S0.thr.filter((x) => x.hunt).length >= 2) continue;   // не больше двух групп охотников разом — оборону не оголяем
     const cand = units.filter((u) => huntable(u, team)).map((u) => [u, Math.hypot(u.pos.x - q.pos.x, u.pos.z - q.pos.z)]).filter((a) => a[1] > 12 && a[1] < 500).sort((a, b) => a[1] - b[1]).slice(0, 3).map((a) => a[0]);
     if (cand.length < 2) continue;
     const g = staffTeam(team, cand, 'Охотники', { hunter: true, order: 'hunt' }); q.hunt = g;
