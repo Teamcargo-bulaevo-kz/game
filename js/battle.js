@@ -3656,22 +3656,41 @@ const PLANS = {
   weak: 'разведка, затем сосредоточенный удар по слабому сектору',
   probe: 'разведка боем: одно отделение прощупывает, остальные ждут и бьют туда, где слабее',
   smoke: 'атака под сплошной дымовой завесой',
+  armor: 'бронегруппа впереди: техника выходит раньше и давит огнём, пехота идёт за бронёй',
+  infil: 'просачивание: отделения дробятся на двойки-тройки и обходят позиции с флангов',
 };
+// дробим отделение на две малые группы (для просачивания)
+function splitSquad(g) {
+  const al = g.members.filter((m) => m.alive); if (al.length < 4) return null;
+  const half = al.slice(Math.ceil(al.length / 2));
+  const n = Object.assign({}, g, { id: g.id + 'b', name: g.name + '-2', members: [], bm: null, smoked: false });
+  if (g.route) n.route = g.route.map((a) => a.slice());
+  for (const m of half) { g.members = g.members.filter((x) => x !== m); m.squad = n; n.members.push(m); }
+  squads.push(n); return n;
+}
 function choosePlans() {
   B.plan = {}; B.planT = {};
   if (B.match) return;
   const atk = WALL() ? ['h', 'r'] : [attTeam()];
   for (const team of atk) {
     if (!(team === 'h' || B.pvp)) continue;
-    const keys = Object.keys(PLANS), plan = keys[(Math.random() * keys.length) | 0];
+    const keys = Object.keys(PLANS), plan = (window.__plan && PLANS[window.__plan]) ? window.__plan : keys[(Math.random() * keys.length) | 0];   // __plan — только для тестов
     B.plan[team] = plan;
     const sq = squads.filter((g) => g.team === team && !g.static && !g.player && !g.recon && g.members.length);
     if (plan === 'pincer') sq.forEach((g, i) => { g.tactic = i % 3 === 2 ? 'support' : i % 2 ? 'flankR' : 'flankL'; });
     else if (plan === 'weak' || plan === 'probe') { B.planT[team] = B.t + (plan === 'weak' ? rnd(70, 100) : rnd(50, 70)); sq.forEach((g, i) => { if (plan === 'probe' ? i > 0 : g.tactic !== 'support') { g.planWait = true; g.tactic = 'front'; } }); }
     else if (plan === 'smoke') sq.forEach((g) => { g.members.forEach((m) => { if (m.cls === 'lead' || m.cls === 'rifle') m.smokes = (m.smokes || 0) + 1; }); });
+    else if (plan === 'armor') {
+      // техника выходит в 2 раза раньше, пехота выжидает ~минуту и идёт следом
+      if (B.campEv) { let k = 0; for (const e of B.campEv) if (e.team === team && e.type === 'veh') { e.t = Math.max(20, e.t * 0.5); if (k++ === 0) e.t = 25; } }
+      B.planT[team] = B.t + rnd(55, 75); sq.forEach((g) => { if (g.tactic !== 'support') { g.planWait = true; g.tactic = 'front'; } });
+    } else if (plan === 'infil') {
+      const nw = []; for (const g of sq) { if (g.motor || g.cveh) continue; const n = splitSquad(g); if (n) nw.push(n); }
+      [...sq, ...nw].forEach((g, i) => { if (g.tactic !== 'support') g.tactic = ['flankL', 'flankR', 'front'][i % 3]; g.members.forEach((m) => { if (m.cls === 'lead') m.smokes = (m.smokes || 0) + 1; }); });
+    }
     if (isFriend(team)) cmdSay('Замысел: ' + PLANS[plan] + '.');
   }
-  if (!WALL()) { B.defPlan = Math.random() < 0.5 ? 'эшелонированная' : 'стойкая'; if (isFriend(defTeam())) cmdSay('Оборона ' + B.defPlan + ': ' + (B.defPlan === 'стойкая' ? 'держать каждый рубеж до последнего, отход только по приказу' : 'изматывать на каждом рубеже и отходить перекатами, сберегая людей') + '. Разведка — на фланги, пулемёты и миномёты — по целеуказаниям.'); }
+  if (!WALL()) { B.defPlan = window.__dplan || pickR(['эшелонированная', 'стойкая', 'подвижная']); if (isFriend(defTeam())) cmdSay('Оборона ' + B.defPlan + ': ' + (B.defPlan === 'стойкая' ? 'держать каждый рубеж до последнего, отход только по приказу' : B.defPlan === 'подвижная' ? 'гибко: малые группы контратакуют при каждой возможности, броня — подвижный резерв' : 'изматывать на каждом рубеже и отходить перекатами, сберегая людей') + '. Разведка — на фланги, пулемёты и миномёты — по целеуказаниям.'); }
 }
 function planTick(team) {
   if (!B.planT || !B.planT[team] || B.t < B.planT[team]) return;
@@ -4654,7 +4673,8 @@ function staffTick(team) {
   S0.thr = S0.thr.filter((q) => B.t - q.t < 30 && (q.e.isPlayer ? PL.alive : q.e.alive));
   for (const q of S0.thr) {
     const kq = TK[team].get(q.e); if (kq && B.t - kq.t < 5) { q.t = Math.max(q.t, kq.t); q.pos.copy(kq.pos); }   // пока цель видят свои — охота продолжается
-    const rear = !enC || Math.hypot(q.pos.x - enC.x, q.pos.z - enC.z) > dFront * 0.8;
+    // тыл/глубокий фланг: проекция стрелка на ось «мы → противник» меньше половины расстояния до фронта
+    const rear = !enC || dFront < 30 || ((q.pos.x - own.x) * (enC.x - own.x) + (q.pos.z - own.z) * (enC.z - own.z)) / dFront < dFront * 0.45;
     if (B.t - q.t < 6) for (const u of units) {
       if (u.team !== team || !u.alive || u.down || u.veh || Math.hypot(u.pos.x - q.pos.x, u.pos.z - q.pos.z) > (rear ? 160 : 90)) continue;
       if (u.aw) know(u, q.e, 2); if (!u.fear) u.fear = new V3(); u.fear.copy(q.pos); u.fearT = B.t;
@@ -4695,11 +4715,12 @@ function staffTick(team) {
     let aNear = 0; for (const u of units) if (u.team === foe && u.alive && !u.down && Math.hypot(u.pos.x - own.x, u.pos.z - own.z) < 260) aNear++;
     const ks = [...TK[team].entries()].filter(([e, k]) => B.t - k.t < 20 && (e.isPlayer ? PL.alive : e.alive && !e.down)).map(([, k]) => k.pos);
     const ownN = units.filter((u) => u.team === team && u.alive && !u.down).length;
-    if (aNear <= 2 && ks.length && ks.length <= Math.max(3, ownN * 0.5) && ownN >= 8) {
+    const mob = B.defPlan === 'подвижная';
+    if (aNear <= (mob ? 4 : 2) && ks.length && ks.length <= Math.max(3, ownN * (mob ? 0.75 : 0.5)) && ownN >= (mob ? 6 : 8)) {
       const tgt = ks.reduce((a, p) => (Math.hypot(p.x - own.x, p.z - own.z) < Math.hypot(a.x - own.x, a.z - own.z) ? p : a));
       const cand = units.filter((u) => huntable(u, team)).sort((a, b) => a.pos.distanceTo(tgt) - b.pos.distanceTo(tgt)).slice(0, 4);
       if (cand.length >= 3) {
-        S0.catT = B.t + rnd(140, 200);
+        S0.catT = B.t + (mob ? rnd(80, 120) : rnd(140, 200));
         const g = staffTeam(team, cand, 'Контратака', { cat: { until: B.t + 75, home: own.clone() }, order: 'cattack' });
         cand.forEach((m) => { m.home0 = m.pos.clone(); });
         boundMove(g, tgt.clone(), null);
