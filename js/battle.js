@@ -4738,6 +4738,7 @@ function staffTick(team) {
   for (const v of VEH) {
     if (aiArm >= 2 || B.t < (S0.resT || 0)) break;   // в бою не больше двух машин под ИИ, резерв — не чаще раза в 90 с
     if (!v.alive || v.team !== team || v.campV || v.crew.drive || v.evacV || (B.veh && B.veh.v === v)) continue;
+    if (team === PL.team && v.kind !== 'btr') continue;   // БМП и «Тигр» своей стороны ждут игрока
     const wait = v.kind === 'btr' ? 90 : v.kind === 'tigr' ? 150 : 260;
     if (B.t < wait || (PL.alive && PL.team === team && Math.hypot(PL.pos.x - v.pos.x, PL.pos.z - v.pos.z) < 60)) continue;
     vehCrewAdd(v, 'drive'); if (!v.crew.gun) vehCrewAdd(v, 'gun'); v.campV = { home: v.pos.clone() }; v.crewed = true; S0.resT = B.t + 90;
@@ -5829,7 +5830,13 @@ function vehCrew(u, dt) {
   const T = u.team, K = v.K;
   if (v.relT > 0) { v.relT -= dt; if (v.relT <= 0) { const w = v.gunW; v.mag[w] = Math.min(W_(w).mag, v.am[w]); } return; }
   let t = u.target && (u.target.isPlayer ? PL.alive : u.target.alive) ? u.target : null;
-  if (!t || B.t > (u.retgT || 0)) { u.retgT = B.t + 0.8; t = u.target = pickTarget(u, null) || t; }   // часто перевыбираем: ближняя угроза важнее дальней
+  if (!t || B.t > (u.retgT || 0)) {
+    u.retgT = B.t + 0.8;
+    // вплотную к машине пехоту замечают сразу (перископы, командир, десант)
+    for (const e of units) if (e.team !== u.team && e.alive && !e.down && !e.veh && Math.abs(e.pos.x - u.pos.x) < 70 && Math.abs(e.pos.z - u.pos.z) < 70 && e.pos.distanceTo(u.pos) < 70 && visibleNow(u, e)) know(u, e, 1.2);
+    if (PL.alive && PL.team !== u.team && !B.veh && PL.pos.distanceTo(u.pos) < 70 && visibleNow(u, PL)) know(u, PL, 1.2);
+    t = u.target = pickTarget(u, null) || t;
+  }   // часто перевыбираем: ближняя угроза важнее дальней
   v.g.updateMatrixWorld(true);
   const org = v.tur.getWorldPosition(_v2).clone(); org.y += 0.3;
   let aimP = null, tv = null;
@@ -6591,7 +6598,7 @@ $('endWatch').addEventListener('click', () => {
 
 HOOK.startBattle = startBattle;
 HOOK.stopBattle = stopBattle;
-HOOK._dbg = { staffHit, STAFF, campVehDest, teamMed, teamC, PT, VEH, VK, rockets, launchAtgm, MINES, mineAdd, sapperTick, minesTick, vehFaceFrom, vehBlocked, vehEnter, vehExit, vehSeat, vehSpawn, vehDrive, vehBlast, vehBullet, vehBoardReq, squads, motorTick, bagMesh, BUILT, advSpawnOpts, smokeAt: (x, z) => makeSmoke(new V3(x, terrainH(x, z), z), rnd(12, 15), 80), SOLID, ELEV, hurtPlayer, downHuman, retreatTo, orderTo, POI, CCP, elevY, takeOver, killDowned, playerDie, drops, crates, units, B, PL, explode, squads, covers, partDamage, hurtHuman, TK, smokes, nests, mortars, squadCmd, grenades, raiseAlarm, smokeBetween, visibleNow, los };
+HOOK._dbg = { pickTarget, threat, staffHit, STAFF, campVehDest, teamMed, teamC, PT, VEH, VK, rockets, launchAtgm, MINES, mineAdd, sapperTick, minesTick, vehFaceFrom, vehBlocked, vehEnter, vehExit, vehSeat, vehSpawn, vehDrive, vehBlast, vehBullet, vehBoardReq, squads, motorTick, bagMesh, BUILT, advSpawnOpts, smokeAt: (x, z) => makeSmoke(new V3(x, terrainH(x, z), z), rnd(12, 15), 80), SOLID, ELEV, hurtPlayer, downHuman, retreatTo, orderTo, POI, CCP, elevY, takeOver, killDowned, playerDie, drops, crates, units, B, PL, explode, squads, covers, partDamage, hurtHuman, TK, smokes, nests, mortars, squadCmd, grenades, raiseAlarm, smokeBetween, visibleNow, los };
 HOOK.nextWeapon = function () {
   if (!B.active) { SS.selectRifle(S.rifle + 1); return; }
   if (B.mounted || B.mortarMode) return;
