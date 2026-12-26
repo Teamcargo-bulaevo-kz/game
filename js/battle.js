@@ -4666,7 +4666,7 @@ function staffTeam(team, cand, name, extra) {
 function staffRoute(g) { const ref = squads.find((x) => x.team === g.team && x !== g && x.route && x.route.length && !x.hunter && !x.cat); const m0 = g.members.find((m) => m.alive) || g.members[0]; g.route = ref ? ref.route.map((a) => a.slice()) : [[m0.pos.x, m0.pos.z]]; g.wi = ref ? Math.min(ref.wi || 0, g.route.length - 1) : 0; if (ref && ref.goal) g.goal = ref.goal.clone(); }
 function staffRelease(g) { g.hunter = false; g.cat = null; g.order = 'hold'; g.phase = 'bound'; g.bm = null; staffRoute(g); g.members.forEach((m) => { m.orderT = 0; }); }
 function staffTick(team) {
-  const S0 = STAFF[team]; if (!S0 || B.t < S0.nextT || B.over) return; S0.nextT = B.t + 2;
+  const S0 = STAFF[team]; if (!S0 || B.t < S0.nextT || B.over || window.__nostaff) return; S0.nextT = B.t + 2;
   const foe = enemyTeam(team), own = teamMed(team), enC = teamC(foe), me = isFriend(team); if (!own) return;
   const dFront = enC ? Math.hypot(own.x - enC.x, own.z - enC.z) : 0;
   // 1) огонь с тыла/фланга: ближние разворачиваются к стрелку, штаб высылает охотников
