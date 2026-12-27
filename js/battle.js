@@ -1718,7 +1718,7 @@ function updateShells(dt) {
   for (let i = B.shells.length - 1; i >= 0; i--) {
     const s = B.shells[i]; s.t -= dt;
     if (!s.wh && s.t < 1.5) { s.wh = true; whistle(s.pos.distanceTo(PL.pos)); }
-    if (s.t <= 0) { s.pos.y = terrainH(s.pos.x, s.pos.z); explode(s.pos, s.power, { by: s.byPlayer ? 'player' : '', weap: s.weap, owner: s.byPlayer ? PL : null }); B.shells.splice(i, 1); }
+    if (s.t <= 0) { s.pos.y = terrainH(s.pos.x, s.pos.z); if (s.smoke) { makeSmoke(s.pos, rnd(15, 19), rnd(50, 62)); boom(s.pos.distanceTo(PL.pos), 0.25); } else explode(s.pos, s.power, { by: s.byPlayer ? 'player' : '', weap: s.weap, owner: s.byPlayer ? PL : null }); B.shells.splice(i, 1); }
   }
 }
 HOOK.callArt = function () {
@@ -2320,7 +2320,8 @@ function npcFireAt(u, tp, vel, spreadMrad, tracer, org) {
   const wp = u.wp;
   org = org || muzzle(u, new V3());
   const D = org.distanceTo(tp);
-  const p = tp.clone(); if (vel) p.addScaledVector(vel, D / (wp.mv * 0.8));
+  // упреждение по движущейся цели на глаз: чем дальше, тем больше ошибка (по бегущему на 700 м — промах на 2–3 м)
+  const p = tp.clone(); if (vel) { const le = vel.x * vel.x + vel.z * vel.z > 1.5 && D > 120 ? gauss() * Math.min(0.6, D / 1000) : 0; p.addScaledVector(vel, D / (wp.mv * 0.8) * (1 + le)); }
   const dir = shootDir(org, p, wp, D, u.rangeErr, spreadMrad);
   const bb = SS.spawnBullet({ team: u.team, rf: wp, origin: org, dir, mv: wp.mv + gauss() * 3, tracer, owner: u, dt: 0.003 }); if (bb && B.finishing) bb.aimDown = true;
   flashFX(org, wp.g > 10);
@@ -2847,11 +2848,12 @@ function brainAttack(team) {
       const lossF = 1 - al.length / g.members.length;
       if (lossF >= 0.6 && !g.regrouped && !B.match) { g.phase = 'regroup'; g.regroupT = B.t + rnd(30, 45); g.regrouped = true; const away = c.clone().sub(goal).setY(0).normalize(), back = c.clone().addScaledVector(away, 160); al.forEach((m, i) => { const sp = spotNear(team, m.pos, back, 40, 220, m.pos.x); if (sp) sendTo(m, sp, i * 0.3); }); feed(me ? g.name + ': большие потери, отходим на перегруппировку' : 'Противник отходит на перегруппировку', me ? 'bad' : ''); continue; }
       if (ADVM() && g.advRole) { const tgt = B.match.roster.filter((r) => r.sq === g).length; if (tgt >= 3 && al.length <= Math.floor(tgt * 0.4) && B.t > (g.rgCD || 0) && toHill < 260) { g.phase = 'regroup'; g.regroupT = B.t + 35; g.rgCD = B.t + 80; g.rgTgt = tgt; const away = c.clone().sub(goal).setY(0).normalize(), back = c.clone().addScaledVector(away, 70); al.forEach((m, i) => { const sp = spotNear(team, m.pos, back, 20, 120, m.pos.x); if (sp) sendTo(m, sp, i * 0.3); }); if (me) feed(g.name + ': большие потери, отходим и ждём подкрепление', 'bad'); continue; } }
-      if (!POINTS() && toHill < 300 && (attAlive * str > defAlive || toHill < 200)) { g.phase = 'assault'; if (me) vSay(manT ? 'Вперёд! Ура-а!' : 'Штурм!', null, { force: true, rate: 1.1 }); if (!B.match) feed(me ? g.name + ': штурм!' : (B.pvp ? 'Противник' : team === 'r' ? 'Роботы' : 'Люди') + ' идут на штурм высоты!', me ? 'me' : 'bad'); continue; }
+      const underSmoke = !B.match && STAFF[team] && B.t < (STAFF[team].smokeUntil || 0);
+      if (!POINTS() && (toHill < 300 || (underSmoke && toHill < 380)) && (attAlive * str > defAlive || toHill < 200 || underSmoke)) { g.phase = 'assault'; if (me) vSay(manT ? 'Вперёд! Ура-а!' : 'Штурм!', null, { force: true, rate: 1.1 }); if (!B.match) feed(me ? g.name + ': штурм!' : (B.pvp ? 'Противник' : team === 'r' ? 'Роботы' : 'Люди') + ' идут на штурм высоты!', me ? 'me' : 'bad'); continue; }
       // огневая группа: встаёт на рубеже ~400 м и подавляет, пока остальные не пойдут на штурм
       if (g.tactic === 'support' && toHill < 440 && !squads.some((o) => o.team === team && o !== g && o.phase === 'assault')) { al.forEach((m) => { m.rush = false; }); continue; }
       smokeScreen(g, al, c, goal, team);
-      const rush = ADVM() ? toHill > 190 && B.t - (g.underFire || -99) > 6 && !advContact(c, team, 240) : toHill > 450 || B.t - (g.underFire || -99) < 4;
+      const rush = ADVM() ? toHill > 190 && B.t - (g.underFire || -99) > 6 && !advContact(c, team, 240) : toHill > 450 || B.t - (g.underFire || -99) < 4 || underSmoke;
       if (rush) {
         const wpn = g.route[Math.min(g.wi, g.route.length - 1)];
         if (Math.hypot(c.x - wpn[0], c.z - wpn[1]) < 90 && g.wi < g.route.length - 1) g.wi++;
@@ -4616,7 +4618,7 @@ function autoVehEv() {
   if (B.scen === 'match' || !B.pvp || S.aiVeh === false || !['def', 'att', 'wall'].includes(B.scen)) return [];
   const A = attTeam(), D = defTeam(), E = (t, team, kind, pass) => ({ t, type: 'veh', team, kind, pass, done: false });
   if (B.scen === 'def') return [E(45, A, 'tigr', 3), E(100, A, 'btr', 5), E(150, D, 'bmp', 3), E(230, A, 'bmp', 4), E(340, A, 'btr', 5)];
-  if (B.scen === 'att') return [E(80, A, 'btr', 5), E(160, A, 'tigr', 3), E(210, D, 'bmp', 3), E(300, D, 'btr', 4)];
+  if (B.scen === 'att') return [E(60, D, 'bmp', 3), E(80, A, 'btr', 5), E(160, A, 'tigr', 3), E(200, D, 'btr', 4)];   // оборона сразу с бронёй в опорном пункте
   return [E(60, 'h', 'btr', 5), E(75, 'r', 'btr', 5), E(190, 'h', 'bmp', 4), E(205, 'r', 'bmp', 4)];
 }
 // кампания: бронетехника в обычном бою — выходит из-за своих порядков, высаживает десант и поддерживает огнём с дистанции
@@ -4663,7 +4665,7 @@ function staffTeam(team, cand, name, extra) {
   staffRoute(g); squads.push(g); return g;
 }
 // маршрут как у соседнего отделения своей стороны — чтобы обычное командование подхватило группу
-function staffRoute(g) { const ref = squads.find((x) => x.team === g.team && x !== g && x.route && x.route.length && !x.hunter && !x.cat); const m0 = g.members.find((m) => m.alive) || g.members[0]; g.route = ref ? ref.route.map((a) => a.slice()) : [[m0.pos.x, m0.pos.z]]; g.wi = ref ? Math.min(ref.wi || 0, g.route.length - 1) : 0; if (ref && ref.goal) g.goal = ref.goal.clone(); }
+function staffRoute(g) { const ref = squads.find((x) => x.team === g.team && x !== g && x.route && x.route.length && !x.hunter && !x.cat); const m0 = g.members.find((m) => m.alive) || g.members[0]; const ec = teamMed(enemyTeam(g.team)); g.route = ref ? ref.route.map((a) => a.slice()) : ec ? [[ec.x, ec.z]] : [[m0.pos.x, m0.pos.z]]; g.wi = ref ? Math.min(ref.wi || 0, g.route.length - 1) : 0; if (ref && ref.goal) g.goal = ref.goal.clone(); }
 function staffRelease(g) { g.hunter = false; g.cat = null; g.order = 'hold'; g.phase = 'bound'; g.bm = null; staffRoute(g); g.members.forEach((m) => { m.orderT = 0; }); }
 function staffTick(team) {
   const S0 = STAFF[team]; if (!S0 || B.t < S0.nextT || B.over || window.__nostaff) return; S0.nextT = B.t + 2;
@@ -4709,6 +4711,43 @@ function staffTick(team) {
     if (near >= 2 && B.t > S0.panicT) { S0.panicT = B.t + 30; if (me) cmdSay('Броня противника на позициях! Гранатомётчики — по ней, остальные — в укрытия, отсечь пехоту!'); else feed('Переполох у противника: ' + v.K.name + ' ворвался на позиции', 'me'); }
   }
   if (B.match) return;
+  // 3а) поддержка наступления: на подходе под огнём — дымовые мины стеной между нами и рубежом и налёт по пулемётам, под дымом — бросок
+  const atkT = WALL() || team === attTeam();
+  // передний край — по ударным группам (без миномётов, разведки и тыла)
+  let fr = null; if (atkT && enC) { const xs = [], zs = []; for (const u of units) if (u.team === team && u.alive && !u.down && !u.veh && u.squad && !u.squad.static && !u.squad.recon && !u.mortar) { xs.push(u.pos.x); zs.push(u.pos.z); } if (xs.length >= 3) { xs.sort((a, b) => a - b); zs.sort((a, b) => a - b); fr = new V3(xs[xs.length >> 1], 0, zs[zs.length >> 1]); } }
+  const dFr = fr ? Math.hypot(fr.x - enC.x, fr.z - enC.z) : 0;
+  if (fr && dFr > 150 && dFr < 950 && B.t > (S0.smT || 60) && (S0.smN || 0) < (S0.forceSm ? 7 : 6) && (S0.forceSm || B.t - ((B.dmgT && B.dmgT[team]) || -99) < 10)) {
+    S0.forceSm = false;
+    S0.smT = B.t + rnd(70, 90); S0.smN = (S0.smN || 0) + 1; S0.smokeUntil = B.t + 48;
+    const ax = (enC.x - fr.x) / dFr, az = (enC.z - fr.z) / dFr, k = Math.min(dFr * 0.55, dFr - 120);
+    for (let i = -2; i <= 2; i++) B.shells.push({ t: rnd(5, 8) + Math.abs(i) * 0.4, pos: new V3(fr.x + ax * k - az * i * 30 + gauss() * 6, 0, fr.z + az * k + ax * i * 30 + gauss() * 6), team, wh: false, smoke: true, power: 0, weap: 'mortar' });
+    // налёт по самым опасным: пулемётам и расчётам, которых видели недавно
+    const mgs = [...TK[team].entries()].filter(([e, q]) => B.t - q.t < 30 && (e.isPlayer ? PL.alive : e.alive && !e.down) && (e.nest || e.cls === 'mg' || e.cls === 'hmg' || e.cls === 'sniper')).map(([, q]) => q.pos);
+    if (mgs.length) callArtillery(mgs[(Math.random() * mgs.length) | 0], 3, 14, team, rnd(6, 9), 1.6, false, 'mortar');
+    if (me) cmdSay('Батарея — дымы по рубежу' + (mgs.length ? ' и налёт по пулемётам' : '') + '! Под дымом — бросок вперёд, не залегать!');
+    else feed('Противник ставит миномётами дымовую завесу — готовьтесь к броску!', 'bad');
+  }
+  // 3б) последний резерв: ударных отделений не осталось и подкреплений не ждём — в бой идут разведка, спешенные экипажи, все свободные
+  if (atkT && B.t > 240 && !S0.lastRes && !(B.wd && B.wd[team])) {
+    const free = (m) => m.alive && !m.down && !m.veh && !m.mortar && !m.mortarU && !m.nest && !m.chute && !m.carry;
+    let combat = 0; for (const g of squads) if (g.team === team && !g.static && !g.recon && !g.player) combat += g.members.filter(free).length;
+    const pending = B.campEv && B.campEv.some((e) => !e.done && e.team === team && e.type === 'veh');
+    if (combat <= Math.max(5, Math.round(((B.n0 && B.n0[team]) || 20) * 0.22)) && !pending) {
+      const cand = units.filter((u) => u.team === team && free(u) && !(u.squad && u.squad.player));
+      S0.lastRes = true;
+      if (cand.length >= 2) {
+        const g = staffTeam(team, cand, 'Последний резерв', { tactic: pickR(['flankL', 'flankR', 'front']) }); S0.lastG = g; S0.smT = 0; S0.forceSm = true;
+        if (me) cmdSay('Ударные группы выбиты. ' + g.name + ' (' + cand.length + ' чел.) — вперёд, разведка и экипажи — тоже! Миномёты — прикрыть!');
+        else feed('Противник бросает в бой последний резерв — ' + cand.length + ' чел.', 'bad');
+      }
+    }
+  }
+  // 3в) последний резерв выбит — остатки (миномётчики, экипажи) отходят: атака выдохлась
+  if (atkT && S0.lastRes && !(PL.alive && PL.team === team)) {
+    const lg = S0.lastG, gone = !lg || !lg.members.some((m) => m.alive && !m.down);
+    if (gone) { S0.lastDeadT = S0.lastDeadT || B.t; if (B.t - S0.lastDeadT > 45 && !B.over) { endBattle(B.side !== team, WALL() ? 'Противник разбит — остатки отошли' : 'Атака выдохлась — остатки противника отошли', true); return; } }
+    else S0.lastDeadT = 0;
+  }
   // 3) контратака обороны: волна отбита — небольшая группа отбрасывает противника от рубежа
   const defT = !WALL() && team === defTeam();
   if ((defT || WALL()) && !B.fallback && B.t > S0.catT && enC) {
@@ -6598,7 +6637,7 @@ $('endWatch').addEventListener('click', () => {
 
 HOOK.startBattle = startBattle;
 HOOK.stopBattle = stopBattle;
-HOOK._dbg = { pickTarget, threat, staffHit, STAFF, campVehDest, teamMed, teamC, PT, VEH, VK, rockets, launchAtgm, MINES, mineAdd, sapperTick, minesTick, vehFaceFrom, vehBlocked, vehEnter, vehExit, vehSeat, vehSpawn, vehDrive, vehBlast, vehBullet, vehBoardReq, squads, motorTick, bagMesh, BUILT, advSpawnOpts, smokeAt: (x, z) => makeSmoke(new V3(x, terrainH(x, z), z), rnd(12, 15), 80), SOLID, ELEV, hurtPlayer, downHuman, retreatTo, orderTo, POI, CCP, elevY, takeOver, killDowned, playerDie, drops, crates, units, B, PL, explode, squads, covers, partDamage, hurtHuman, TK, smokes, nests, mortars, squadCmd, grenades, raiseAlarm, smokeBetween, visibleNow, los };
+HOOK._dbg = { smokes, pickTarget, threat, staffHit, STAFF, campVehDest, teamMed, teamC, PT, VEH, VK, rockets, launchAtgm, MINES, mineAdd, sapperTick, minesTick, vehFaceFrom, vehBlocked, vehEnter, vehExit, vehSeat, vehSpawn, vehDrive, vehBlast, vehBullet, vehBoardReq, squads, motorTick, bagMesh, BUILT, advSpawnOpts, smokeAt: (x, z) => makeSmoke(new V3(x, terrainH(x, z), z), rnd(12, 15), 80), SOLID, ELEV, hurtPlayer, downHuman, retreatTo, orderTo, POI, CCP, elevY, takeOver, killDowned, playerDie, drops, crates, units, B, PL, explode, squads, covers, partDamage, hurtHuman, TK, smokes, nests, mortars, squadCmd, grenades, raiseAlarm, smokeBetween, visibleNow, los };
 HOOK.nextWeapon = function () {
   if (!B.active) { SS.selectRifle(S.rifle + 1); return; }
   if (B.mounted || B.mortarMode) return;
