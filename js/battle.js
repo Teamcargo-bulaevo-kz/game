@@ -2243,6 +2243,7 @@ function enemiesOf(team) {
 }
 function friendsOf(team) { return units.filter((u) => u.team === team && u.alive); }
 function share(team, e, who) {
+  if ((e.isPlayer ? PL.team : e.team) === team) return;   // свой — не цель, даже если попал по своим
   const pos = e.isPlayer ? PL.pos.clone() : e.pos.clone();
   const k = TK[team].get(e);
   if (k) { k.pos.copy(pos); k.t = B.t; if (who && who.recon && B.tgt) reconReport(team, e, pos, who); return; }
@@ -2253,7 +2254,7 @@ function share(team, e, who) {
   if (team === 'r') B.rContactT = B.t;
 }
 function know(u, e, amount) {
-  if (!e || !e.alive || !u.aw) return;
+  if (!e || !e.alive || !u.aw || (e.isPlayer ? PL.team : e.team) === u.team) return;   // огонь своих (рикошет, промах) не делает своего врагом
   const c = Math.min(2, (u.aw.get(e) || 0) + amount);
   u.aw.set(e, c);
   if (c >= 1) share(u.team, e, u);
@@ -5056,7 +5057,7 @@ function droneAI(d, dt) {
     d.vel.lerp(_v.multiplyScalar(Math.min(14, L) / Math.max(L, 1e-3)), Math.min(1, dt)); d.pos.addScaledVector(d.vel, dt); d.mesh.position.copy(d.pos);
     if (home && L < 20) { droneRemove(d); return; }
     if ((A.spT = (A.spT || 0) - dt) <= 0) { A.spT = 1.5; for (const u of units) { if (!u.alive || u.down || u.team === d.team || vHid(u)) continue; if (Math.hypot(u.pos.x - d.pos.x, u.pos.z - d.pos.z) > 160) continue; if (smokeBetween(d.pos, u.pos)) continue; share(d.team, u, null); }
-      if (PL.alive && PL.team !== d.team && !B.veh && Math.hypot(PL.pos.x - d.pos.x, PL.pos.z - d.pos.z) < 160 && P.stance < 2) share(d.team, { isPlayer: true, alive: true }, null); }
+      if (PL.alive && PL.team !== d.team && !B.veh && Math.hypot(PL.pos.x - d.pos.x, PL.pos.z - d.pos.z) < 160 && P.stance < 2) share(d.team, PL, null); }
     return;
   }
   // FPV
@@ -7084,7 +7085,7 @@ $('endWatch').addEventListener('click', () => {
 
 HOOK.startBattle = startBattle;
 HOOK.stopBattle = stopBattle;
-HOOK._dbg = { setupHeavy, DRN, droneAdd, aiDroneLaunch, aimRange, staticHit, rockets, launchGL, smokes, pickTarget, threat, staffHit, STAFF, campVehDest, teamMed, teamC, PT, VEH, VK, rockets, launchAtgm, MINES, mineAdd, sapperTick, minesTick, vehFaceFrom, vehBlocked, vehEnter, vehExit, vehSeat, vehSpawn, vehDrive, vehBlast, vehBullet, vehBoardReq, squads, motorTick, bagMesh, BUILT, advSpawnOpts, smokeAt: (x, z) => makeSmoke(new V3(x, terrainH(x, z), z), rnd(12, 15), 80), SOLID, ELEV, hurtPlayer, downHuman, retreatTo, orderTo, POI, CCP, elevY, takeOver, killDowned, playerDie, drops, crates, units, B, PL, explode, squads, covers, partDamage, hurtHuman, TK, smokes, nests, mortars, squadCmd, grenades, raiseAlarm, smokeBetween, visibleNow, los };
+HOOK._dbg = { know, share, setupHeavy, DRN, droneAdd, aiDroneLaunch, aimRange, staticHit, rockets, launchGL, smokes, pickTarget, threat, staffHit, STAFF, campVehDest, teamMed, teamC, PT, VEH, VK, rockets, launchAtgm, MINES, mineAdd, sapperTick, minesTick, vehFaceFrom, vehBlocked, vehEnter, vehExit, vehSeat, vehSpawn, vehDrive, vehBlast, vehBullet, vehBoardReq, squads, motorTick, bagMesh, BUILT, advSpawnOpts, smokeAt: (x, z) => makeSmoke(new V3(x, terrainH(x, z), z), rnd(12, 15), 80), SOLID, ELEV, hurtPlayer, downHuman, retreatTo, orderTo, POI, CCP, elevY, takeOver, killDowned, playerDie, drops, crates, units, B, PL, explode, squads, covers, partDamage, hurtHuman, TK, smokes, nests, mortars, squadCmd, grenades, raiseAlarm, smokeBetween, visibleNow, los };
 HOOK.nextWeapon = function () {
   if (!B.active) { SS.selectRifle(S.rifle + 1); return; }
   if (B.mounted || B.mortarMode) return;
