@@ -487,3 +487,8 @@ body.inveh:not(.drive) #vehHud span{display:none}
 body.inveh:not(.drive) #vehHud i{width:70px;height:4px}
 #vehHud b{font-size:10.5px!important}
 #vehHud span{font-size:10.5px!important}
+/* дрон: картинка с камеры, рамка и данные */
+#droneHud{position:fixed;left:50%;top:calc(8px + var(--st,0px));transform:translateX(-50%);z-index:30;font:600 11px/1.3 system-ui,sans-serif;color:#d8f5d0;background:rgba(0,0,0,.45);padding:4px 10px;border-radius:6px;pointer-events:none;white-space:nowrap}
+#droneHud b{color:#ff8a6a}
+#droneHud i{position:fixed;left:50%;top:50vh;width:46px;height:46px;margin:-23px 0 0 -23px;border:1.5px solid rgba(220,255,210,.8);border-radius:3px;transform:translateY(calc(-8px - var(--st,0px)))}
+body.drone #bJump,body.drone #bCrouch,body.drone #bProne,body.drone #bLeanL,body.drone #bLeanR,body.drone #bGren,body.drone #bBreath,body.drone #bReload,body.drone #state,body.drone #stamina,body.drone #bOptic,body.drone #bAim,body.drone #reticle,body.drone #cross{display:none!important}

@@ -2575,6 +2575,8 @@ tapButton($('bSeat'), () => { if (HOOK.vehSeat) HOOK.vehSeat(); });
 tapButton($('bVSmoke'), () => { if (HOOK.vehSmokeBtn) HOOK.vehSmokeBtn(); });
 tapButton($('bAtgm'), () => { if (HOOK.vehAtgmBtn) HOOK.vehAtgmBtn(); });
 tapButton($('bMine'), () => { if (HOOK.mineBtn) HOOK.mineBtn(); });
+tapButton($('bDrone'), () => { if (HOOK.droneBtn) HOOK.droneBtn('rec'); });
+tapButton($('bFpv'), () => { if (HOOK.droneBtn) HOOK.droneBtn('fpv'); });
 tapButton($('bTroops'), () => { if (HOOK.vehTroops) HOOK.vehTroops(); });
 tapButton($('bFob'), () => { if (HOOK.buildFob) HOOK.buildFob(); });
 (function () { const el = $('bLook'); if (!el) return; el.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); freeLook(true); });
