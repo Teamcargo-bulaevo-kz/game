@@ -1711,7 +1711,7 @@ function updateRockets(dt) {
         const st = staticHit(p0, p1); if (st != null) best = { t: st };
         if (VEH.length) { const vh = vehSeg(p0, p1, r.selfV || (r.owner && r.owner.veh)); if (vh && (!best || vh.t < best.t)) best = { t: vh.t, veh: vh.v, bi: vh.bi }; }
         for (const u of units) {
-          if (!u.alive || u === r.owner || (B.match && u.team === r.team) || vHid(u)) continue;
+          if (!u.alive || u === r.owner || (B.match && u.team === r.team) || (r.t < 0.3 && u.team === r.team) || vHid(u)) continue;
           if (Math.abs(u.pos.z - p1.z) > 3 || Math.abs(u.pos.x - p1.x) > 3) continue;
           const h = unitHitTest(u, p0, p1);
           if (h && (!best || h.t < best.t)) best = { t: h.t, u, zone: h.zone };
