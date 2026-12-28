@@ -229,6 +229,8 @@ RIFLES.push(
   { id: 'gp25', name: 'ГП-25 «Костёр»', full: 'Подствольный гранатомёт к АК', org: 'RU', type: 'rocket', gl: true, cal: 'ВОГ-25 · осколочная, 250 г', mv: 76, bc: 0.1, g: 250, sh: 0, mag: 1, recoil: 0.45, sg: 0, scope: 'iron_ak', disp: 1.0, look: 'akgp', rel: 2.2 },
   { id: 'pya', name: 'ПЯ «Грач»', full: 'Пистолет Ярыгина', org: 'RU', type: 'auto', semiOnly: true, cal: '9×19 · 7Н21, 5,4 г', mv: 460, bc: 0.13, g: 5.4, sh: 0.03, mag: 17, rpm: 400, recoil: 0.32, sg: 1.0, scope: 'iron_ak', disp: 2.2, look: 'pya', rel: 1.6 },
   { id: 'saiga', name: 'Сайга-12', full: 'Гладкоствольный карабин 12 к., картечь', org: 'RU', type: 'auto', semiOnly: true, pellets: 9, pelSpread: 22, cal: '12/70 · картечь 8,5 мм ×9', mv: 400, bc: 0.05, g: 3.5, sh: 0.045, mag: 8, rpm: 300, recoil: 0.85, sg: 1.0, scope: 'iron_ak', disp: 1.6, look: 'saiga', rel: 2.6 },
+  { id: 'ags17', name: 'АГС-17 «Пламя»', full: 'Автоматический станковый гранатомёт (стрельба лёжа или с колена, навесом)', org: 'RU', type: 'auto', agl: true, gl: true, semiOnly: false, cal: 'ВОГ-17 · осколочная, 350 г', mv: 185, bc: 0.1, g: 350, sh: 0.02, mag: 29, rpm: 380, recoil: 0.5, sg: 0, scope: 'iron_ak', disp: 2.5, look: 'ags', rel: 6.5 },
+  { id: 'ptrk', name: 'ПТРК «Метис-М»', full: 'Переносной ПТРК: ракета по проводам идёт туда, куда смотрит прицел', org: 'RU', type: 'rocket', atgm: true, cal: 'ПТУР 9М131 · тандемная БЧ', mv: 80, bc: 0.1, g: 13800, sh: 0, mag: 1, recoil: 0.3, sg: 0, scope: 'pgo', disp: 0.3, look: 'ptrk', rel: 5.5 },
 );
 // оружие техники: КПВТ и спаренный ПКТ (БТР-80), «Корд» на турели «Тигра». Модель в руках не показывается — только прицел
 RIFLES.push(
@@ -1513,6 +1515,26 @@ function buildIron(look) {
     cyl(0.0048, 0.0048, 0.003, 0x030303, 0, Y, -0.246);
     g.userData.muzzle = new V3(0, Y, -0.25);
     g.userData.sight = { y: Y + 0.025, rail: new V3(0, Y + 0.02, -0.12), side: true };
+  } else if (look === 'ptrk') {
+    // ПТРК: транспортно-пусковой контейнер на блоке наведения, визир, складные сошки
+    const OL = 0x4d5a3a, Y = -0.03;
+    cyl(0.027, 0.027, 0.9, OL, 0, Y + 0.02, -0.25); for (const z of [-0.65, 0.15]) cyl(0.031, 0.031, 0.025, 0x3a4430, 0, Y + 0.02, z);
+    box(0.07, 0.07, 0.15, 0x3b4232, 0, Y - 0.05, -0.05);                     // блок управления
+    box(0.035, 0.045, 0.12, 0x23262a, -0.05, Y - 0.02, -0.02); cyl(0.016, 0.016, 0.03, 0x111111, -0.05, Y - 0.02, 0.05);   // визир
+    ext([[-0.03, Y - 0.13], [0.0, Y - 0.13], [0.02, Y - 0.22], [-0.012, Y - 0.225]], 0.03, 0x24221f);
+    for (const sx of [-1, 1]) { const l = box(0.012, 0.012, 0.3, 0x2a2c2d, sx * 0.05, Y - 0.17, -0.3); l.rotation.x = 0.9; l.rotation.z = sx * 0.2; }
+    g.userData.muzzle = new V3(0, Y + 0.02, -0.75); g.userData.sight = { y: Y - 0.04, rail: new V3(-0.075, Y, -0.02), side: true };
+  } else if (look === 'ags') {
+    // АГС-17: короб, ствол с рёбрами, барабан-магазин справа, рукоятки-сошки сзади, прицел слева
+    const DK = 0x2c2f2c, OL = 0x47513a, Y = -0.06;
+    box(0.14, 0.12, 0.42, DK, 0, Y, -0.12);
+    cyl(0.03, 0.03, 0.5, 0x1d1e1f, 0, Y + 0.01, -0.55); for (let i = 0; i < 5; i++) cyl(0.04, 0.04, 0.02, 0x1d1e1f, 0, Y + 0.01, -0.38 - i * 0.05);
+    const dr = cyl(0.13, 0.13, 0.08, OL, 0.13, Y - 0.04, -0.1); dr.rotation.z = Math.PI / 2;
+    g.userData.mag = grp(0, 0, 0, [dr]);
+    for (const sx of [-1, 1]) { box(0.015, 0.1, 0.015, DK, sx * 0.07, Y - 0.02, 0.12); cyl(0.016, 0.016, 0.08, 0x1a1a1a, sx * 0.07, Y - 0.07, 0.16).rotation.z = Math.PI / 2; }
+    box(0.05, 0.08, 0.12, 0x23262a, -0.11, Y + 0.08, -0.06); cyl(0.022, 0.022, 0.03, 0x111111, -0.11, Y + 0.09, 0.0);
+    for (const sx of [-1, 1]) { const l = box(0.02, 0.02, 0.5, OL, sx * 0.12, Y - 0.2, -0.25); l.rotation.x = 0.6; l.rotation.y = sx * 0.3; }
+    g.userData.muzzle = new V3(0, Y + 0.01, -0.8); g.userData.sight = { y: Y + 0.1, rail: new V3(-0.11, Y + 0.08, -0.06), side: true };
   } else if (look === 'rpg') {
     // РПГ-7В: труба с деревянной теплозащитой, раструб, две рукояти, ПГО-7, выстрел ПГ-7 в стволе
     const OL = 0x4b5636, Y = -0.07;
@@ -1594,6 +1616,8 @@ const ARMS_AT = {
   pkm: { r: [0, -0.16, -0.134], rt: -0.27, gr: 0.02, l: [0, -0.07, -0.47], lr: 0.034 },
   m4:  { r: [0, -0.155, -0.127], rt: -0.27, gr: 0.019, l: [0, -0.064, -0.52], lr: 0.03 },
   rpg: { r: [0, -0.142, -0.028], rt: -0.28, gr: 0.018, l: [0, -0.07, -0.42], lr: 0.025 },
+  ptrk: { r: [0, -0.16, -0.05], rt: -0.28, gr: 0.018, l: [0, -0.16, -0.36], lr: 0.025 },
+  ags: { r: [0.07, -0.1, 0.16], rt: -0.1, gr: 0.02, l: [-0.07, -0.1, 0.16], lr: 0.02 },
   svd:   { r: [0, -0.157, -0.134], rt: -0.27, gr: 0.02, l: [0, -0.072, -0.62], lr: 0.03 },
   vss:   { r: [0, -0.157, -0.134], rt: -0.27, gr: 0.02, l: [0, -0.072, -0.55], lr: 0.03 },
   sv98:  { r: [0, -0.158, -0.14], rt: -0.3, gr: 0.02, l: [0, -0.075, -0.52], lr: 0.032 },
@@ -2215,8 +2239,11 @@ function fire() {
   if (S.vibro && navigator.vibrate) { try { navigator.vibrate(rf.type === 'auto' ? 7 : 18); } catch (e) { /* ignore */ } }
   const d = dir.clone();
   const ae = HOOK.autoElev ? HOOK.autoElev(dir, rf) : 0;
-  if (rf.type === 'rocket') {
+  if (rf.agl && P.stance === 0 && !rf.veh) { st.ammo++; cycleT = 0.5; if (HOOK.say) HOOK.say('АГС: только лёжа или с колена — разверните станок'); return; }
+  if (rf.type === 'rocket' || rf.agl) {
     d.applyAxisAngle(right, gauss() * disp + ae); d.applyAxisAngle(up, gauss() * disp);
+    if (rf.atgm && HOOK.launchPtrk) { HOOK.launchPtrk(camera.position.clone().addScaledVector(up, -0.07).addScaledVector(dir, 0.9), d); REC.v += 0.2; flash.material.opacity = 1; updateWeaponUI(); return; }
+    if (rf.agl && HOOK.launchGL) { const o = camera.position.clone().addScaledVector(up, -0.15).addScaledVector(dir, 0.8); HOOK.launchGL(o, d, HOOK.playerTeam || 'h', true, rf.mv); sfx('click', 0.4); SHAKE.a += 0.01; REC.v += 0.12; flash.material.opacity = 1; updateWeaponUI(); return; }
     if (rf.gl && HOOK.launchGL) { const o = camera.position.clone().addScaledVector(up, -0.1).addScaledVector(dir, 0.7); HOOK.launchGL(o, d, HOOK.playerTeam || 'h', true); sfx('click', 0.6); REC.v += 0.3; flash.material.opacity = 0.6; updateWeaponUI(); return; }
     if (HOOK.launchRocket) HOOK.launchRocket(camera.position.clone().addScaledVector(up, -0.07).addScaledVector(dir, 0.9), d, HOOK.playerTeam || 'h', true, !!rf.smoke);
     REC.v += 0.5 * rf.recoil;
@@ -3549,7 +3576,7 @@ function renderMenu() {
   chips($('mSide'), pvp ? [['h', 'Играть за зелёных'], ['r', 'Играть за серых']] : [['h', 'Играть за людей'], ['r', 'Играть за роботов']], S.side, (id) => { S.side = id; save(); renderMenu(); });
   if ($('mMap')) { $('mMap').hidden = S.scen !== 'wall'; if (HOOK.wmaps) chips($('mMap'), Object.entries(HOOK.wmaps).filter(([k, v]) => !v.hidden).map(([k, v]) => [k, 'Карта: ' + v.name]), S.map || 'field', (id) => { S.map = id; save(); renderMenu(); }); }
   chips($('mScen'), [['def', pvp ? 'Зелёные обороняют высоту' : 'Люди обороняют высоту'], ['att', pvp ? 'Зелёные штурмуют (десант за 500 м)' : 'Люди штурмуют (десант за 500 м)'], ['wall', 'Стенка на стенку (поле)'], ['points', 'Война за точки (А–Е)']], S.scen || 'def', (id) => { S.scen = id; save(); renderMenu(); });
-  const roles = S.side === 'r' && S.foe !== 'man' ? [['assault', 'Штурмовик'], ['heavy', 'Тяжёлый пулемётчик'], ['rocket', 'Ракетчик'], ['scout', 'Разведчик-снайпер']] : [['rifle', 'Стрелок'], ['mg', 'Пулемётчик'], ['sniper', 'Снайпер'], ['rpg', 'Гранатомётчик'], ['medic', 'Санитар'], ['mortar', 'Миномётчик'], ['driver', 'Мехвод'], ['lead', 'Командир тройки'], ['captain', 'Капитан взвода']];
+  const roles = S.side === 'r' && S.foe !== 'man' ? [['assault', 'Штурмовик'], ['heavy', 'Тяжёлый пулемётчик'], ['rocket', 'Ракетчик'], ['scout', 'Разведчик-снайпер']] : [['rifle', 'Стрелок'], ['mg', 'Пулемётчик'], ['sniper', 'Снайпер'], ['rpg', 'Гранатомётчик'], ['medic', 'Санитар'], ['mortar', 'Миномётчик'], ['ags', 'Расчёт АГС-17'], ['ptrk', 'Расчёт ПТРК'], ['driver', 'Мехвод'], ['lead', 'Командир тройки'], ['captain', 'Капитан взвода']];
   if (!roles.some((r) => r[0] === S.role)) S.role = roles[0][0];
   chips($('mRole'), roles, S.role, (id) => { S.role = id; save(); renderMenu(); });
   $('mRoleNote').textContent = HOOK.roleInfo ? HOOK.roleInfo(S.side, S.role) : '';
