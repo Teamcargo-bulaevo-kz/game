@@ -1512,7 +1512,7 @@ HOOK.collide = function (b, p0, p1) {
   if (st != null) best = { t: st, fn: () => hitStatic(b, new V3().lerpVectors(p0, p1, st)) };
   if (VEH.length) { const vh = vehSeg(p0, p1, b.player ? B.veh && B.veh.v : b.owner && b.owner.veh); if (vh && (!best || vh.t < best.t)) best = { t: vh.t, veh: vh.v, fn: () => vehBullet(vh.v, b, new V3().lerpVectors(p0, p1, vh.t), vh.bi) }; }
   for (const u of _cand) {
-    if ((!u.alive && !(u.down && !u.dead && !u.evac)) || u === b.owner || (B.match && u.team === b.team) || vHid(u)) continue;
+    if ((!u.alive && !(u.down && !u.dead && !u.evac)) || u.surrendered || u === b.owner || (B.match && u.team === b.team) || vHid(u)) continue;
     if ((u.pos.z - p0.z > 2.6 && u.pos.z - p1.z > 2.6) || (u.pos.z - p0.z < -2.6 && u.pos.z - p1.z < -2.6)) continue;
     if ((u.pos.x - p0.x > 2.6 && u.pos.x - p1.x > 2.6) || (u.pos.x - p0.x < -2.6 && u.pos.x - p1.x < -2.6)) continue;
     const h = unitHitTest(u, p0, p1);
@@ -1779,11 +1779,47 @@ HOOK.callArt = function () {
   if (!LRF.pt || LRF.t <= 0) { feed('Сначала измерьте дальность лазером (бинокль)'); return; }
   const d = LRF.pt.distanceTo(PL.pos);
   if (d < 120) { feed('Слишком близко к своим — нужна цель дальше 120 м', 'bad'); return; }
-  B.artLeft--;
-  callArtillery(LRF.pt, 6, 16, B.side, 9, 2.3, true);
-  feed((PL.robot ? 'Удар: ' : 'Батарея: огонь! ') + '6 снарядов, ' + Math.round(d) + ' м, подлёт 9 с', 'me');
+  artPick(LRF.pt.clone(), d);
   updateArtBtn();
 };
+// вызов огня: пристрелка одним снарядом, затем фугас или дым; без пристрелки — разброс шире и смещение
+function artPick(pt, d) {
+  let el = $('artPick');
+  if (!el) { el = document.createElement('div'); el.id = 'artPick'; document.body.appendChild(el); }
+  const adj = B.artAdj && B.artAdj.pos.distanceTo(pt) < 70;
+  el.innerHTML = '<div>Кв. ' + grid(pt) + ' · ' + Math.round(d) + ' м · заявок ' + B.artLeft + (adj ? ' · <b>пристреляно</b>' : '') + '</div>';
+  const opts = [['range', 'ПРИСТРЕЛКА'], ['he3', 'ФУГАС ×3'], ['he6', 'ФУГАС ×6 (2 заявки)'], ['smoke', 'ДЫМ ×4'], ['x', '✕']];
+  for (const [k, t] of opts) { const bt = document.createElement('button'); bt.type = 'button'; bt.textContent = t; bt.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); el.hidden = true; if (k !== 'x') artFire(k, pt, d); }); el.appendChild(bt); }
+  el.hidden = false; clearTimeout(el._t); el._t = setTimeout(() => { el.hidden = true; }, 9000);
+}
+function artFire(k, pt, d) {
+  if (!B.active || !PL.alive) return;
+  const adj = B.artAdj && B.artAdj.pos.distanceTo(pt) < 70;
+  const c = pt.clone().add(adj ? new V3(gauss() * 4, 0, gauss() * 4) : new V3(gauss() * 28, 0, gauss() * 28));
+  if (k === 'range') {
+    if (B.t < (B.artRngT || 0)) { feed('Батарея: пристрелочный ещё в пути', 'bad'); return; }
+    B.artRngT = B.t + 10; const e = new V3(gauss() * 35, 0, gauss() * 35);
+    callArtillery(pt.clone().add(e), 1, 0.5, B.side, 8, 1.6, true);
+    const fwd = new V3(pt.x - PL.pos.x, 0, pt.z - PL.pos.z).normalize(), lat = e.x * -fwd.z + e.z * fwd.x, lon = e.x * fwd.x + e.z * fwd.z;
+    feed('Батарея: пристрелочный, подлёт 8 с', 'me');
+    setTimeout(() => { if (!B.active) return; B.artAdj = { pos: pt.clone() };
+      feed('Разрыв: ' + (Math.abs(lon) < 5 ? 'по дальности точно' : lon > 0 ? 'перелёт ' + Math.round(lon) + ' м' : 'недолёт ' + Math.round(-lon) + ' м') + ', ' + (Math.abs(lat) < 5 ? 'по направлению точно' : (lat > 0 ? 'правее ' : 'левее ') + Math.round(Math.abs(lat)) + ' м') + '. Поправка введена — теперь огонь на поражение', 'me'); }, 8200);
+    return;
+  }
+  const need = k === 'he6' ? 2 : 1;
+  if (B.artLeft < need) { feed('Артиллерия: заявок не хватает', 'bad'); return; }
+  B.artLeft -= need;
+  if (k === 'smoke') {
+    const fwd = new V3(pt.x - PL.pos.x, 0, pt.z - PL.pos.z).normalize();
+    for (let i = 0; i < 4; i++) B.shells.push({ t: 9 + i * 0.6, pos: new V3(c.x - fwd.z * (i - 1.5) * 30, 0, c.z + fwd.x * (i - 1.5) * 30), team: B.side, wh: false, power: 0.3, smoke: true, byPlayer: true });
+    feed('Батарея: 4 дымовых, завеса поперёк направления на цель, подлёт 9 с', 'me');
+  } else {
+    const n = k === 'he6' ? 6 : 3;
+    callArtillery(c, n, adj ? 9 : 22, B.side, 9, 2.3, true);
+    feed('Батарея: огонь! ' + n + ' фугасных, ' + Math.round(d) + ' м' + (adj ? ' по пристрелке' : ' без пристрелки — разброс шире') + ', подлёт 9 с', 'me');
+  }
+  updateArtBtn();
+}
 function updateArtBtn() { if (B.match) return; $('artTxt').textContent = 'АРТ ' + B.artLeft; $('bArt').disabled = B.artLeft <= 0; }
 $('bArt').addEventListener('pointerdown', (e) => { if (document.body.classList.contains('editing')) return; e.preventDefault(); e.stopPropagation(); SS.audioInit(); HOOK.callArt(); });
 // миномёты людей бьют по разведанным роботам
@@ -2341,7 +2377,7 @@ function pickTarget(u, load) {
   let best = null, bs = -1e9;
   const rng = EFF[u.cls] || 500;
   for (const [e, c] of u.aw) {
-    if (c < 1 || !e.alive || (e.seat === 'pass' && e.veh)) continue;
+    if (c < 1 || !e.alive || e.surrendered || (e.seat === 'pass' && e.veh)) continue;
     const p = e.isPlayer ? PL.pos : e.pos;
     const d = p.distanceTo(u.pos); if (d > rng) continue;
     let s = threat(e, u) - (load ? (load.get(e) || 0) * 0.35 : 0);
@@ -2503,6 +2539,7 @@ function updateHuman(u, dt) {
   perceive(u, dt);
   if (u.chute) { u.mv = 0; u.vel.set(0, 0, 0); u.crouchT = 0; return; }
   if (u.carry) { carryStep(u, dt); return; }
+  if (u.surrendered) { u.mv = lerp(u.mv, 0, dt * 6); u.vel.set(0, 0, 0); u.crouchT = 1; u.target = null; u.head = lerp(u.head, 0, dt * 2); if (u.rig && u.rig.gun) u.rig.gun.visible = false; return; }
   if (u.toCrew && crewArrive(u)) return;
   if (u.toVeh && vehArrive(u)) return;
   if (u.state === 'camp') { u.crouchT = 1; u.mv = lerp(u.mv, 0, dt * 6); u.vel.set(0, 0, 0); u.scan += dt * 0.3; u.head = lerp(u.head, Math.sin(u.scan + u.id) * 0.6, dt * 2); return; }
@@ -4293,6 +4330,24 @@ HOOK.build = function () {
   }, 0.97);
   if (ok) feed('Окапываюсь… (не двигайтесь)', 'me');
 };
+// лопатка: одиночный окоп — бруствер подковой (спереди и по бокам), без мешков; 3 окопа за бой
+HOOK.dig = function () {
+  if (!canDig(true)) return;
+  PL.holes = PL.holes == null ? 3 : PL.holes;
+  if (PL.holes <= 0) { feed('Сил копать больше нет — используйте мешки или готовые траншеи', 'bad'); return; }
+  const x0 = P.x, z0 = P.z, yaw = P.yaw;
+  const ok = SS.startAction('dig', 9, () => {
+    if (!canDig(false)) return;
+    if (Math.hypot(P.x - x0, P.z - z0) > 1.2) { feed('Работа прервана: вы отошли', 'bad'); return; }
+    const fx = -Math.sin(yaw), fz = -Math.cos(yaw), rx = Math.cos(yaw), rz = -Math.sin(yaw);
+    const put = (x, z, a, L) => { const gy = terrainH(x, z); bagWall(x, z, a, L, 0.7, gy); };
+    put(x0 + fx * 1.1, z0 + fz * 1.1, yaw, 2.2);
+    put(x0 + rx * 1.15 + fx * 0.2, z0 + rz * 1.15 + fz * 0.2, yaw + Math.PI / 2, 1.4);
+    put(x0 - rx * 1.15 + fx * 0.2, z0 - rz * 1.15 + fz * 0.2, yaw + Math.PI / 2, 1.4);
+    PL.holes--; feed('Окоп готов (осталось сил на ' + PL.holes + '). Сидя или лёжа — укрыт спереди и с флангов', 'me');
+  }, 0.97);
+  if (ok) feed('Копаю окоп лопаткой… 9 с (не двигайтесь)', 'me');
+};
 // ФОБ: передовая база отделения — 3 стенки буквой П и радиостанция; работает как постоянная точка высадки
 const fobGeo = merge([BX(0.5, 0.36, 0.34, 0, 0.18, 0, 0x3f4732), BX(0.44, 0.22, 0.3, 0, 0.47, 0, 0x2f3528), CY(0.012, 0.006, 2.6, 0.16, 1.6, 0.05, 0x1d1d1d), BX(0.2, 0.1, 0.05, -0.08, 0.62, 0.16, 0x9bdc5a)]);
 HOOK.buildFob = function () {
@@ -4449,7 +4504,7 @@ function advLoadout(role) {
   RIFLES.forEach((r) => { const t = TUR[r.id]; t.mags = magDefault(r); t.ammo = r.mag; t.reserve = r.type === 'rocket' ? (r.atgm ? 3 : r.gl ? 8 : r.smoke ? 1 : (R.rockets || 0)) : null; });
   SS.selectRifle(B.loadout[0]); SS.setAim('hip'); SS.updateWeaponUI();
   PL.kit = R.kits; PL.gren = R.gren; updateGrenBtn(); updateMedBtn();
-  $('bGren').hidden = !(PL.gren > 0); $('bMed').hidden = false; $('bRepair').hidden = M.role !== 'driver'; $('bSquad').hidden = M.role !== 'lead'; $('bRally').hidden = M.role !== 'lead'; $('bFob').hidden = M.role !== 'lead'; PL.bags = bagsMax(); $('bDrone').hidden = !!B.match; $('bFpv').hidden = !!B.match;
+  $('bGren').hidden = !(PL.gren > 0); $('bMed').hidden = false; $('bRepair').hidden = M.role !== 'driver'; $('bSquad').hidden = M.role !== 'lead'; $('bRally').hidden = M.role !== 'lead'; $('bFob').hidden = M.role !== 'lead'; PL.bags = bagsMax(); $('bDrone').hidden = !!B.match; $('bFpv').hidden = !!B.match; $('bAmmo').hidden = !!B.match;
   B.captain = false; document.body.classList.remove('captain');
   if (PL.squad) { PL.squad.player = M.role === 'lead'; PL.squad.order = M.role === 'lead' ? 'follow' : 'hold'; PL.squad.members.forEach((m) => { m.orderT = 0; }); }
   if (M.role === 'lead') { if (M.strikeT > B.t + 150) M.strikeT = B.t + 150; } else M.strikeT = 1e9;
@@ -4705,6 +4760,60 @@ function campVeh(e) {
   }
   const msg = e.msg || (v.K.name + (n ? ' с десантом' : ''));
   if (isFriend(team)) cmdSay('К нам вышла бронетехника: ' + msg); else feed('Противник ввёл технику: ' + msg, 'bad');
+}
+// ===================== ПЛЕННЫЕ, ПОДНОСЧИК БК, РЕМОНТ ИИ =====================
+function nearPOW() { if (!B.active || !PL.alive) return null; for (const u of units) if (u.surrendered && u.alive && u.team !== PL.team && Math.hypot(u.pos.x - P.x, u.pos.z - P.z) < 3.2) return u; return null; }
+function capturePOW(u) {
+  u.alive = false; u.down = true; u.evac = true; u.stab = true; u.writhe = false; u.pow = true; u.surrendered = false; u.pose = 'sit'; if (u.rig && u.rig.gun) u.rig.gun.visible = false;
+  { const cc = ccpFor(PL.team, PL.pos); if (cc) { const a = Math.random() * TAU, x = cc.pos.x + Math.cos(a) * 5, z = cc.pos.z + Math.sin(a) * 5; u.pos.set(x, terrainH(x, z), z); } }   // отконвоирован в тыл
+  B.pows = (B.pows || 0) + 1; B.kills = (B.kills || 0) + 1;
+  // допрос: пленный выдаёт позиции своих
+  let n = 0; for (const e of units) if (e.alive && e.team === u.team && !e.surrendered && e.pos.distanceTo(u.pos) < 1200) { share(PL.team, e, null); n++; }
+  feed('Пленный взят (' + B.pows + '). На допросе показал позиции: ' + n + ' чел. отмечены на карте', 'me');
+}
+function powTick() {
+  // одиночки, отрезанные от своих, раненые и прижатые огнём, поднимают руки перед игроком
+  if (!PL.alive || B.match) return;
+  for (const u of units) {
+    if (!u.alive || u.down || u.surrendered || u.team === PL.team || isBot(u) || u.veh || u.nest || u.mortar) continue;
+    const d = Math.hypot(u.pos.x - PL.pos.x, u.pos.z - PL.pos.z); if (d > 45) continue;
+    if (!(u.hp < 55 || u.supp > 2.5 || u.reloadT > 0)) continue;
+    let mates = 0; for (const m of units) if (m !== u && m.alive && !m.down && m.team === u.team && m.pos.distanceTo(u.pos) < 70) mates++;
+    if (mates > 0) continue;
+    const ownN = units.filter((m) => m.alive && m.team === PL.team && m.pos.distanceTo(u.pos) < 60).length + 1;
+    if (Math.random() < 0.06 * ownN * (u.hp < 40 ? 2 : 1)) { u.surrendered = true; u.target = null; u.state = 'hold'; u.dest = null; feed(clsName(u.cls) + ' противника бросил оружие и поднял руки! Подойдите — «В ПЛЕН»', 'me'); }
+  }
+}
+// подносчик: по запросу ближайший свободный боец бежит от ящика к игроку и ставит ящик БК
+HOOK.ammoReq = function () {
+  if (!B.active || !PL.alive || B.match) return;
+  if (B.ammoRun && B.ammoRun.u.alive) { feed('Подносчик уже бежит: ' + Math.round(B.ammoRun.u.pos.distanceTo(PL.pos)) + ' м', 'me'); return; }
+  if (B.t < (B.ammoT || 0)) { feed('Боеприпасы будут через ' + Math.ceil(B.ammoT - B.t) + ' с', 'bad'); return; }
+  let best = null, bd = 450;
+  for (const u of units) { if (!u.alive || u.down || u.team !== PL.team || isBot(u) || u.veh || u.nest || u.mortar || u.ags || u.recon || u.carry || u.surrendered || u.cls === 'mg' || u.cls === 'lead') continue; const d = u.pos.distanceTo(PL.pos); if (d < 6 || d > bd) continue; bd = d; best = u; }
+  if (!best) { feed('Свободных подносчиков нет — идите к ящику сами', 'bad'); return; }
+  B.ammoRun = { u: best, t: B.t, reT: 0 }; B.ammoT = B.t + 90;
+  feed(clsName(best.cls) + ': несу БК, ' + Math.round(bd) + ' м — прикройте!', 'me');
+};
+function ammoTick() {
+  const A = B.ammoRun; if (!A) return;
+  const u = A.u;
+  if (!u.alive || u.down) { feed('Подносчик ранен — БК не дошёл', 'bad'); B.ammoRun = null; B.ammoT = B.t + 30; return; }
+  if (B.t - A.t > 90) { feed('Подносчик не смог пробиться', 'bad'); B.ammoRun = null; return; }
+  const d = u.pos.distanceTo(PL.pos);
+  if (d < 4) { const a = Math.atan2(u.pos.x - PL.pos.x, u.pos.z - PL.pos.z); addCrate(PL.pos.x + Math.sin(a) * 1.6, PL.pos.z + Math.cos(a) * 1.6, a, true); feed('БК доставлен — ящик рядом с вами («ВЗЯТЬ»)', 'me'); B.ammoRun = null; u.orderT = 0; return; }
+  if (B.t > A.reT) { A.reT = B.t + 3; sendTo(u, null, 0, PL.pos.clone().add(new V3(1.5, 0, 1.5)), true); u.run = true; u.orderT = B.t + 6; }
+}
+function aiRepairTick() {
+  for (const v of VEH) {
+    if (!v.alive || v === (B.veh && B.veh.v) || Math.abs(v.sp) > 0.3) { v.repT = 0; continue; }
+    const bad = v.sys.eng < 0.8 || v.sys.whl < 0.8 || v.sys.tur < 0.8 || v.fire;
+    if (!bad || !(v.crew.drive && v.crew.drive.alive)) continue;
+    let danger = false; for (const [e, q] of TK[v.team]) if (e.alive && B.t - q.t < 15 && q.pos.distanceTo(v.pos) < 250) { danger = true; break; }
+    if (danger) { v.repT = 0; continue; }
+    v.repT = (v.repT || 0) + 1;
+    if (v.repT >= 12) { v.repT = 0; for (const k in v.sys) v.sys[k] = Math.min(1, v.sys[k] + 0.35); v.fire = 0; v.hp = Math.min(v.K.hp, v.hp + v.K.hp * 0.1); if (isFriend(v.team)) feed('Экипаж ' + v.K.name + ' устранил повреждения', 'me'); }
+  }
 }
 // ===================== РАСЧЁТЫ АГС-17 и ПТРК у ботов =====================
 const agsGeo = (() => { const g = new THREE.Group(), M = new THREE.MeshLambertMaterial({ color: 0x3a3f35 });
@@ -5331,6 +5440,8 @@ function dismount() {
   SS.selectRifle(B.prevW != null ? B.prevW : B.loadout[0]);
 }
 HOOK.use = function () { if (!B.active || !PL.alive) return; if (B.veh) { vehExitReq(); return; } if (nearArmory() && !B.drag && !B.mounted && !B.mortarMode) { useArmory(); return; } if (B.drag) { B.drag = null; HOOK.speedMul = 1; feed('Вы оставили раненого'); return; } if (B.mounted) { dismount(); return; } if (B.mortarMode) { dismountMortar(); return; } const n = nearNest(); if (n) { mount(n); return; } const m = nearMortar(); if (m) { mountMortar(m); return; } const dw = nearDowned(); if (dw) { B.drag = dw; HOOK.speedMul = 0.42; feed('Тащите раненого (' + clsName(dw.cls) + ') в медпункт — белая метка с крестом. Отпустить: «БРОСИТЬ»', 'me'); return; } const dp = nearDrop(); if (dp) { pickDrop(dp); return; } const nv = nearVeh(); if (nv) { vehEnter(nv); return; } if (nearCrate()) resupply(); };
+const _use0 = HOOK.use;
+HOOK.use = function () { const pw = !B.veh && !B.drag ? nearPOW() : null; if (pw) { capturePOW(pw); return; } return _use0 ? _use0() : undefined; };
 HOOK.move = function () {
   if (!B.active) return;
   if (B.mounted) { const n = B.mounted; const back = _v.set(Math.sin(n.yaw), 0, Math.cos(n.yaw)); P.x = n.pos.x + back.x * 0.9; P.z = n.pos.z + back.z * 0.9; P.yaw = n.yaw + clamp(angDiff(P.yaw, n.yaw), -1.2, 1.2); }
@@ -6563,7 +6674,8 @@ HOOK.repair = function () {
   if (v.hp >= v.K.hp * 0.98 && Object.values(v.sys).every((x) => x > 0.95) && !v.fire) { feed(v.K.name + ' исправен', 'me'); return; }
   if (Math.abs(v.sp) > 0.5) { feed('Машина движется', 'bad'); return; }
   const go = () => { if (!PL.alive || !v.alive) return; v.hp = Math.min(v.K.hp, v.hp + v.K.hp * 0.3); for (const k in v.sys) v.sys[k] = Math.min(1, v.sys[k] + 0.5); v.fire = 0; feed('Ремонт: ' + v.K.name + ' — ' + Math.round(v.hp / v.K.hp * 100) + '%', 'me'); SS.sfx('click', 0.6); };
-  if (SS.startAction && SS.startAction('bandage', 6, go, 0.95)) feed('Ремонтируете ' + v.K.name + '… (6 с)', 'me'); else go();
+  const T = S.role === 'driver' ? 6 : 11;
+  if (SS.startAction && SS.startAction('bandage', T, go, 0.95)) feed('Ремонтируете ' + v.K.name + '… (' + T + ' с' + (S.role === 'driver' ? '' : ', без ремкомплекта дольше') + ')', 'me'); else go();
 };
 function vehTick(dt) {
   if (B.autoEnter && B.t > 0.6 && PL.alive && !B.veh) { const v = B.autoEnter; B.autoEnter = null; if (v.alive) { P.x = v.pos.x + 2; P.z = v.pos.z; PL.pos.set(P.x, terrainH(P.x, P.z), P.z); vehEnter(v, 'drive'); } }
@@ -6652,7 +6764,7 @@ function vehGunIcon(o, W, H, D) {
 
 /* ================= ход боя ================= */
 function clearBattle() {
-  woundsReset(); droneClear();
+  woundsReset(); droneClear(); PL.holes = 3; B.ammoRun = null; B.ammoT = 0; B.pows = 0; B.artAdj = null;
   mineClear(); B.sapOn = false; PL.mines = null;
   if (SS.dnStop) SS.dnStop();
   if (B.mBounds) { scene.remove(B.mBounds); B.mBounds = null; }
@@ -6903,7 +7015,7 @@ function startBattle() {
   ['bbar', 'hp', 'feed', 'minimap', 'obj'].forEach((id) => { const e = $(id); if (e) e.hidden = false; });
   document.body.classList.add('battle');
   B.captain = S.role === 'captain' && !PL.robot; document.body.classList.toggle('captain', B.captain);
-  $('bSquad').hidden = !(B.captain || (PL.squad && PL.squad.player)); $('bMed').hidden = PL.robot; $('bRepair').hidden = !(S.role === 'driver' && !PL.robot); $('bGren').hidden = !(PL.gren > 0);
+  $('bSquad').hidden = !(B.captain || (PL.squad && PL.squad.player)); $('bMed').hidden = PL.robot; $('bRepair').hidden = !!PL.robot; ['bDrone', 'bFpv', 'bAmmo', 'bDig'].forEach((id) => { $(id).hidden = !!PL.robot; }); $('bGren').hidden = !(PL.gren > 0);
   $('feed').innerHTML = ''; $('endScr').hidden = true;
   { const tn = (t) => (B.pvp ? (t === 'h' ? 'ЗЕЛЁНЫЕ' : 'СЕРЫЕ') : t === 'h' ? 'ЛЮДИ' : 'РОБОТЫ'); $('bHl').textContent = tn(B.side); $('bRl').textContent = tn(enemyTeam(B.side)); }
   updateArtBtn(); updateMedBtn(); updateGrenBtn();
@@ -6959,7 +7071,7 @@ function endBattle(win, why, final) {
   $('endWatch').hidden = !!final; $('endWatch').textContent = B.pts && !final ? 'Вернуться в бой (−5 билетов)' : 'Наблюдать бой';
   if ($('endNext')) $('endNext').hidden = true;
   { const tk = $('endTake'); if (tk) tk.hidden = !!final || !!B.pts || PL.robot || !takeCandidate(); }
-  if (final && B.camp && window.CAMPAIGN) { $('endP').innerHTML += '<br><br><b>' + (win ? 'Миссия «' + B.camp.title + '» выполнена!' : 'Миссия провалена — попробуйте ещё раз.') + '</b>'; window.CAMPAIGN.onEnd(win); }
+  if (final && B.camp && window.CAMPAIGN) { $('endP').innerHTML += '<br><br><b>' + (win ? 'Миссия «' + B.camp.title + '» выполнена!' : 'Миссия провалена — попробуйте ещё раз.') + '</b>'; window.CAMPAIGN.onEnd(win, { alive: units.filter((u) => u.team === 'h' && (u.alive || (u.down && !u.dead))).length + (PL.alive ? 1 : 0), n0: ((B.n0 && B.n0.h) || 1) + 1, pows: B.pows || 0, vLost: VEH.filter((v) => v.team === 'h' && !v.alive).length }); }
   setTimeout(() => { $('endScr').hidden = false; try { if (document.pointerLockElement) document.exitPointerLock(); } catch (e) { /* ignore */ } }, win ? 1500 : 400);
 }
 $('endAgain').addEventListener('click', () => { $('endScr').hidden = true; startBattle(); SS.setAim('hip'); });
@@ -7088,6 +7200,7 @@ HOOK.update = function (dt, sdt) {
   updateFlare(dt);
   if (DRN.on || DRN.air.length || B.pvp) droneTick(dt);
   if (B.heavy && B.heavy.length) heavyTick(dt);
+  if ((B.lgT = (B.lgT || 0) - dt) <= 0) { B.lgT = 1; powTick(); ammoTick(); if (VEH.length) aiRepairTick(); }
   for (let i = smokers.length - 1; i >= 0; i--) {
     const s = smokers[i]; s.t -= dt; s.acc += dt;
     if (s.t <= 0) { smokers.splice(i, 1); continue; }
@@ -7132,7 +7245,8 @@ HOOK.update = function (dt, sdt) {
     $('hpFill').style.background = PL.hp < 35 ? '#ff7a5c' : PL.hp < 65 ? '#f2c94c' : '#9fdc7a';
     $('hpTxt').textContent = Math.max(0, Math.round(PL.hp));
     const nn = nearNest(), nm = nn ? null : nearMortar(), nw = nn || nm ? null : nearDowned(), nd = nn || nm || nw ? null : nearDrop(), ncr = !nn && !nm && !nd && !nw ? nearCrate() : null;
-    const nar = nearArmory();
+    const nar = nearArmory(), npw = nearPOW();
+    if (npw && !B.veh && !B.drag) { $('bUse').hidden = false; $('useTxt').textContent = 'В ПЛЕН'; updateArtBtn(); B.mmT -= 0.25; if (B.mmT <= 0) { B.mmT = 0.5; drawMinimap(); } return; }
     const nv = B.veh || nn || nm || nw || nd ? null : nearVeh();
     $('bUse').hidden = !(B.mounted || nn || B.mortarMode || nm || nd || ncr || nw || B.drag || nar || B.veh || nv);
     $('useTxt').textContent = B.veh ? 'ВЫЙТИ' : nv ? (nv.crew.drive ? 'В ' + nv.K.short : 'ЗА РУЛЬ') : nar && !B.drag ? 'ОРУЖЕЙКА' : B.drag ? 'БРОСИТЬ' : nw ? 'ТАЩИТЬ' : B.mounted ? 'СЛЕЗТЬ' : B.mortarMode ? 'ОТОЙТИ' : nn ? 'ЗА ПУЛЕМЁТ' : nm ? 'К МИНОМЁТУ' : nd ? 'ВЗЯТЬ ' + (B.loadout.indexOf(WIDX(nd.id)) >= 0 ? 'ПАТРОНЫ' : RIFLES[WIDX(nd.id)].name.split(' ')[0]) : 'ПАТРОНЫ';

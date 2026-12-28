@@ -88,6 +88,10 @@ function setProg(p) {
   try { localStorage.setItem(KEY, JSON.stringify({ done: Math.max(0, Math.min(MISSIONS.length, Math.floor(Number(p.done) || 0))) })); }
   catch (e) { /* хранилище может быть недоступно */ }
 }
+// динамика: укомплектованность взвода переходит из боя в бой
+const KEY2 = 'stepCampState';
+function cst() { try { const q = JSON.parse(localStorage.getItem(KEY2) || '{}'); return { str: Math.max(0.5, Math.min(1.2, Number(q.str) || 1)), vet: Math.max(0, Number(q.vet) || 0), pows: Math.max(0, Number(q.pows) || 0), vLost: Math.max(0, Number(q.vLost) || 0), last: String(q.last || '') }; } catch (e) { return { str: 1, vet: 0, pows: 0, vLost: 0, last: '' }; } }
+function setCst(q) { try { localStorage.setItem(KEY2, JSON.stringify(q)); } catch (e) { /* хранилище может быть недоступно */ } }
 function activeIndex() {
   const i = S.campaign;
   return Number.isInteger(i) && i >= 0 && i < MISSIONS.length ? i : null;
@@ -99,7 +103,9 @@ function launch(i) {
   const p = prog();
   if (!Number.isInteger(i) || i < 0 || i >= MISSIONS.length || i > p.done) return;
   const m = MISSIONS[i];
+  const c = cst(); if (i === 0) { c.str = 1; c.vet = 0; c.pows = 0; c.vLost = 0; c.last = ''; setCst(c); }
   Object.assign(S, m.cfg, { gmode: 'battle', side: 'h', campaign: i, autostart: true, map: m.cfg.map || 'field' });
+  S.nH = Math.max(8, Math.round(m.cfg.nH * c.str));
   persistSettings();
   location.reload();
 }
@@ -122,6 +128,7 @@ function render() {
     const m = MISSIONS[sel], heading = document.createElement('b');
     heading.textContent = (sel + 1) + '. ' + m.title;
     note.appendChild(heading); note.appendChild(document.createTextNode(' — ' + m.brief));
+    if (sel > 0) { const c = cst(), st = document.createElement('div'); st.className = 'campState'; st.textContent = 'Взвод: ' + Math.round(m.cfg.nH * c.str) + ' бойцов (укомплектованность ' + Math.round(c.str * 100) + '%)' + (c.vet ? ', ветеранов боёв: ' + c.vet : '') + (c.pows ? ', пленных взято: ' + c.pows : '') + (c.vLost ? ', потеряно машин: ' + c.vLost : '') + (c.last ? '. ' + c.last : ''); note.appendChild(st); }
     const go = document.createElement('button'); go.type = 'button'; go.className = 'go'; go.style.marginTop = '8px'; go.textContent = 'Начать миссию';
     go.addEventListener('click', () => launch(sel)); note.appendChild(document.createElement('br')); note.appendChild(go);
   } else {
@@ -134,9 +141,16 @@ function render() {
 window.CAMPAIGN = {
   missions: MISSIONS, launch,
   current() { const i = activeIndex(); return i == null ? null : MISSIONS[i]; },
-  onEnd(win) {
+  onEnd(win, r) {
     const i = activeIndex(); if (i == null) return;
     const p = prog();
+    if (r) { const c = cst(), surv = Math.max(0, Math.min(1, r.alive / Math.max(1, r.n0)));
+      // выжившие + пополнение (+20%) + пленные дают сведения и трофеи; после поражения — остатки отходят и доукомплектуются хуже
+      c.str = win ? Math.max(0.55, Math.min(1.2, c.str * (0.45 + 0.55 * surv) + 0.2 + Math.min(0.1, r.pows * 0.02))) : Math.max(0.5, c.str * 0.85);
+      c.vet += Math.max(0, r.alive - 1); c.pows += r.pows; c.vLost += r.vLost;
+      c.last = 'Прошлый бой: выжило ' + r.alive + ' из ' + r.n0 + (r.pows ? ', пленных ' + r.pows : '') + (r.vLost ? ', потеряно машин ' + r.vLost : '');
+      setCst(c);
+      const ep0 = $('endP'); if (ep0) { const q = document.createElement('div'); q.className = 'outro'; q.textContent = c.last + '. Следующий бой взвод начнёт с укомплектованностью ' + Math.round(c.str * 100) + '%.'; ep0.appendChild(q); } }
     if (win && i + 1 > p.done) { p.done = i + 1; setProg(p); }
     const nx = $('endNext');
     if (nx) { nx.hidden = !(win && i + 1 < MISSIONS.length); nx.textContent = 'Миссия ' + (i + 2) + ' →'; }

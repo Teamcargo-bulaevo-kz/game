@@ -492,3 +492,7 @@ body.inveh:not(.drive) #vehHud i{width:70px;height:4px}
 #droneHud b{color:#ff8a6a}
 #droneHud i{position:fixed;left:50%;top:50vh;width:46px;height:46px;margin:-23px 0 0 -23px;border:1.5px solid rgba(220,255,210,.8);border-radius:3px;transform:translateY(calc(-8px - var(--st,0px)))}
 body.drone #bJump,body.drone #bCrouch,body.drone #bProne,body.drone #bLeanL,body.drone #bLeanR,body.drone #bGren,body.drone #bBreath,body.drone #bReload,body.drone #state,body.drone #stamina,body.drone #bOptic,body.drone #bAim,body.drone #reticle,body.drone #cross{display:none!important}
+#artPick{position:fixed;left:50%;bottom:calc(96px + var(--sb,0px));transform:translateX(-50%);z-index:40;display:flex;flex-wrap:wrap;gap:6px;justify-content:center;max-width:92vw;background:rgba(10,14,10,.78);padding:6px 8px;border-radius:10px;font:600 11px system-ui,sans-serif;color:#e6efe0}
+#artPick>div{width:100%;text-align:center}
+#artPick b{color:#9be27a}
+#artPick button{font:700 11px system-ui,sans-serif;color:#fff;background:#3b4a32;border:1px solid #6f8a5d;border-radius:7px;padding:7px 10px}

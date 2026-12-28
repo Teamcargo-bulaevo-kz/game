@@ -1141,13 +1141,20 @@ function dnStart() {
   const day = WEATHER[b].night || b === 'dusk' || b === 'dawn' ? 'clear' : b;
   DN.ph = [[day, DN_LEN.day], ['dusk', DN_LEN.dusk], [WEATHER[b].dark ? 'dark' : 'night', DN_LEN.night], ['dawn', DN_LEN.dawn]];
   const off = { dusk: 1, night: 2, dark: 2, dawn: 3 }[b] || 0; DN.t = 0; for (let i = 0; i < off; i++) DN.t += DN.ph[i][1];
-  S.weather = 'cyc'; dnTick(0, true);
+  S.weather = 'cyc'; DN.wT = 200 + Math.random() * 200; DN.b0 = b; dnTick(0, true);
 }
 function dnStop() { if (!DN.on && S.weather !== 'cyc') return; DN.on = false; if (S.weather === 'cyc') { S.weather = DN.base; applyConditions(); applyWeatherVisuals(); } }
 const _dA = new THREE.Color(), _dB = new THREE.Color();
 function dnTick(dt, force) {
   if (!DN.on) return;
   DN.t += dt; DN.acc += dt; if (DN.acc < 0.5 && !force) return; DN.acc = 0;
+  // погода меняется по ходу боя: ясно → облачно → дождь/туман и обратно
+  if (!force && DN.wT && DN.t > DN.wT) {
+    DN.wT = DN.t + 240 + Math.random() * 240;
+    const nxt = { clear: ['cloudy'], cloudy: ['clear', 'rain', 'fog'], rain: ['cloudy'], fog: ['cloudy', 'clear'] }[DN.base] || ['cloudy'];
+    const nb = nxt[(Math.random() * nxt.length) | 0];
+    if (WEATHER[nb] && nb !== DN.base) { DN.base = nb; DN.ph[0][0] = nb; if (HOOK.say) HOOK.say({ clear: 'Погода: прояснилось', cloudy: 'Погода: небо затягивает', rain: 'Погода: пошёл дождь — звук шагов глуше, видимость хуже', fog: 'Погода: наползает туман — дальность обзора падает' }[nb]); }
+  }
   const tot = DN.ph.reduce((a, q) => a + q[1], 0); let t = DN.t % tot, i = 0; while (t > DN.ph[i][1]) { t -= DN.ph[i][1]; i++; }
   const A = WEATHER[DN.ph[i][0]], Bw = WEATHER[DN.ph[(i + 1) % 4][0]], L = DN.ph[i][1];
   const k = clamp((t - (L - DN_BLEND)) / DN_BLEND, 0, 1), m = k * k * (3 - 2 * k), w = WEATHER.cyc, base = WEATHER[DN.base];
@@ -2602,6 +2609,8 @@ tapButton($('bSeat'), () => { if (HOOK.vehSeat) HOOK.vehSeat(); });
 tapButton($('bVSmoke'), () => { if (HOOK.vehSmokeBtn) HOOK.vehSmokeBtn(); });
 tapButton($('bAtgm'), () => { if (HOOK.vehAtgmBtn) HOOK.vehAtgmBtn(); });
 tapButton($('bMine'), () => { if (HOOK.mineBtn) HOOK.mineBtn(); });
+tapButton($('bDig'), () => { if (HOOK.dig) HOOK.dig(); });
+tapButton($('bAmmo'), () => { if (HOOK.ammoReq) HOOK.ammoReq(); });
 tapButton($('bDrone'), () => { if (HOOK.droneBtn) HOOK.droneBtn('rec'); });
 tapButton($('bFpv'), () => { if (HOOK.droneBtn) HOOK.droneBtn('fpv'); });
 tapButton($('bTroops'), () => { if (HOOK.vehTroops) HOOK.vehTroops(); });
