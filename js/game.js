@@ -224,6 +224,12 @@ RIFLES.push(
 RIFLES.push({ id: 'rpgs', name: 'РПГ-26 «Дым»', full: 'Одноразовый гранатомёт с дымовой гранатой', org: 'RU', type: 'rocket', smoke: true, cal: 'дымовая граната · завеса 30 м', mv: 117, bc: 0.1, g: 2600, sh: 0, mag: 1, recoil: 0.5, sg: 0, scope: 'pgo', disp: 1.2, look: 'rpg' });
 RIFLES.push({ id: 'm82', name: 'Миномёт 82 мм', full: 'Батальонный миномёт', org: 'RU', type: 'mortar', mounted: true, cal: 'осколочная мина 3,1 кг', mv: 211, bc: 1, g: 3100, sh: 0, mag: 1, cycle: 3, recoil: 0, sg: 0, scope: 'iron_ak', disp: 0, look: 'm82' });
 RIFLES.push({ id: 'kord', name: '«Корд» 12,7', full: 'Станковый крупнокалиберный пулемёт', org: 'RU', type: 'auto', mounted: true, cal: '12,7×108 · Б-32, 48 г', mv: 820, bc: 0.33, g: 48, sh: 0.1, mag: 150, rpm: 650, recoil: 0.18, sg: 1.8, scope: 'iron_kord', disp: 0.55, look: 'kord' });
+// ГП-25 под АК, пистолет «Грач», гладкоствольная «Сайга-12» с картечью
+RIFLES.push(
+  { id: 'gp25', name: 'ГП-25 «Костёр»', full: 'Подствольный гранатомёт к АК', org: 'RU', type: 'rocket', gl: true, cal: 'ВОГ-25 · осколочная, 250 г', mv: 76, bc: 0.1, g: 250, sh: 0, mag: 1, recoil: 0.45, sg: 0, scope: 'iron_ak', disp: 1.0, look: 'akgp', rel: 2.2 },
+  { id: 'pya', name: 'ПЯ «Грач»', full: 'Пистолет Ярыгина', org: 'RU', type: 'auto', semiOnly: true, cal: '9×19 · 7Н21, 5,4 г', mv: 460, bc: 0.13, g: 5.4, sh: 0.03, mag: 17, rpm: 400, recoil: 0.32, sg: 1.0, scope: 'iron_ak', disp: 2.2, look: 'pya', rel: 1.6 },
+  { id: 'saiga', name: 'Сайга-12', full: 'Гладкоствольный карабин 12 к., картечь', org: 'RU', type: 'auto', semiOnly: true, pellets: 9, pelSpread: 22, cal: '12/70 · картечь 8,5 мм ×9', mv: 400, bc: 0.05, g: 3.5, sh: 0.045, mag: 8, rpm: 300, recoil: 0.85, sg: 1.0, scope: 'iron_ak', disp: 1.6, look: 'saiga', rel: 2.6 },
+);
 // оружие техники: КПВТ и спаренный ПКТ (БТР-80), «Корд» на турели «Тигра». Модель в руках не показывается — только прицел
 RIFLES.push(
   { id: 'kpvt', name: 'КПВТ 14,5', full: 'Крупнокалиберный пулемёт Владимирова (БТР-80)', org: 'RU', type: 'auto', mounted: true, veh: true, alt: 'pkt', cal: '14,5×114 · Б-32, 64 г', mv: 1000, bc: 0.62, g: 64, sh: 0.05, mag: 50, mags0: 9, rpm: 580, recoil: 0.14, sg: 2.0, scope: 'pp61', disp: 0.42, look: 'kord', rel: 7.5 },
@@ -1360,9 +1366,9 @@ function buildIron(look) {
   const g = new THREE.Group();
   const { box, cyl, half, ext, grp } = vmKit(g);
   const BLK = 0x1d1f20, DARK = 0x262422;
-  if (look === 'ak' || look === 'rpk') {
-    // АК-74М / РПК-16: штампованная коробка, складной пластиковый приклад, «сливовый» магазин или барабан
-    const rp = look === 'rpk', L = rp ? 0.99 : 0.87, MET = 0x2a2c2d, MD = 0x1d1f20, POLY = 0x24221f, MAG = rp ? 0x26272a : 0x5b3326, BY = -0.058;
+  if (look === 'ak' || look === 'rpk' || look === 'akgp' || look === 'saiga') {
+    // АК-74М / РПК-16 (и АК с ГП-25, «Сайга-12» на той же коробке): штампованная коробка, складной пластиковый приклад, «сливовый» магазин или барабан
+    const rp = look === 'rpk', sg = look === 'saiga', L = rp ? 0.99 : sg ? 0.9 : 0.87, MET = 0x2a2c2d, MD = 0x1d1f20, POLY = 0x24221f, MAG = rp || sg ? 0x26272a : 0x5b3326, BY = -0.058;
     ext([[-0.112, -0.05], [-0.47, -0.05], [-0.47, -0.072], [-0.445, -0.104], [-0.15, -0.104], [-0.112, -0.092]], 0.048, MET);   // ствольная коробка
     half(0.0236, 0.335, MET, 0, -0.05, -0.29);                                                     // крышка
     for (let i = 0; i < 5; i++) box(0.0485, 0.003, 0.004, 0x18191a, 0, -0.05, -0.15 - i * 0.065);   // рёбра крышки
@@ -1378,7 +1384,10 @@ function buildIron(look) {
     g.userData.bolt = grp(0.034, -0.066, -0.372, [ch, kn]);
     box(0.03, 0.016, 0.05, MET, 0, -0.03, -0.44); const lf = box(0.026, 0.004, 0.08, MET, 0, -0.02, -0.405); lf.rotation.x = -0.04;   // колодка и планка целика
     box(0.007, 0.009, 0.006, MD, -0.0055, -0.015, -0.37); box(0.007, 0.009, 0.006, MD, 0.0055, -0.015, -0.37);   // прорезь
-    if (rp) {
+    if (sg) {
+      const mg = box(0.034, 0.16, 0.085, MAG, 0, -0.18, -0.31); mg.rotation.x = 0.12;   // прямой коробчатый магазин на 8 патронов
+      g.userData.mag = grp(0, -0.104, -0.3, [mg]);
+    } else if (rp) {
       const d = cyl(0.078, 0.078, 0.066, MAG, 0, -0.205, -0.3, 26); d.rotation.set(0, 0, Math.PI / 2);
       const nk = box(0.03, 0.075, 0.062, MAG, 0, -0.13, -0.3), cap = cyl(0.03, 0.03, 0.072, 0x1a1a1a, 0, -0.205, -0.3, 12); cap.rotation.set(0, 0, Math.PI / 2);
       g.userData.mag = grp(0, -0.104, -0.3, [d, nk, cap]);
@@ -1402,6 +1411,12 @@ function buildIron(look) {
     for (const z of [-(L - 0.05), -(L - 0.025)]) box(0.0285, 0.006, 0.01, 0x070707, 0, BY, z);
     cyl(0.0055, 0.0055, 0.003, 0x030303, 0, BY, -L - 0.001);
     if (rp) [-1, 1].forEach((sd) => { const l = box(0.008, 0.21, 0.008, MD, sd * 0.016, BY - 0.02, -(L - 0.2)); l.rotation.x = -1.47; });
+    if (look === 'akgp') {   // ГП-25 под цевьём: ствол, корпус со спуском, прицельная планка слева
+      cyl(0.021, 0.021, 0.21, 0x26282a, 0, -0.112, -0.6); cyl(0.0125, 0.0125, 0.003, 0x050505, 0, -0.112, -0.706);
+      box(0.044, 0.05, 0.1, 0x2a2c2d, 0, -0.118, -0.46); ext([[-0.43, -0.14], [-0.405, -0.14], [-0.395, -0.205], [-0.425, -0.205]], 0.03, POLY);
+      box(0.006, 0.03, 0.04, 0x1d1f20, -0.03, -0.085, -0.47);
+    }
+    if (sg) { box(0.05, 0.012, 0.05, MET, 0, -0.084, -(L - 0.03)); }   // дульная насадка «Сайги»
     g.userData.muzzle = new V3(0, BY, -L - 0.005);
     g.userData.sight = { y: -0.018, rail: new V3(0, -0.026, -0.27), side: true }; tritDots(g, [[0, -0.0185, fs - 0.002], [-0.008, -0.016, -0.368], [0.008, -0.016, -0.368]]);
   } else if (look === 'pkm') {
@@ -1483,6 +1498,21 @@ function buildIron(look) {
     box(0.0075, 0.012, 0.006, BLK, -0.006, -0.004, -0.12); box(0.0075, 0.012, 0.006, BLK, 0.006, -0.004, -0.12);
     box(0.003, 0.03, 0.004, 0x111111, 0, -0.016, -1.6); box(0.005, 0.034, 0.01, BLK, -0.013, -0.018, -1.6); box(0.005, 0.034, 0.01, BLK, 0.013, -0.018, -1.6);
     g.userData.muzzle = new V3(0, -0.08, -1.82);
+  } else if (look === 'pya') {
+    // ПЯ «Грач»: затвор-кожух, рамка, рукоять с магазином на 17, целик и мушка
+    const SL = 0x24262a, FR = 0x1c1d1f, Y = -0.05;
+    box(0.03, 0.034, 0.2, SL, 0, Y, -0.145);                                                       // кожух-затвор
+    for (let i = 0; i < 6; i++) box(0.031, 0.024, 0.003, 0x121314, 0, Y - 0.002, -0.07 + i * 0.008); // насечки
+    box(0.008, 0.014, 0.05, 0x050505, 0.012, Y + 0.004, -0.16);                                   // окно выброса
+    box(0.026, 0.024, 0.15, FR, 0, Y - 0.028, -0.165);                                            // рамка
+    box(0.008, 0.008, 0.006, FR, 0, Y + 0.021, -0.24); box(0.006, 0.008, 0.006, FR, -0.008, Y + 0.021, -0.055); box(0.006, 0.008, 0.006, FR, 0.008, Y + 0.021, -0.055);   // мушка, целик
+    box(0.012, 0.006, 0.05, FR, 0, Y - 0.06, -0.15); box(0.006, 0.022, 0.008, FR, 0, Y - 0.05, -0.172).rotation.x = 0.2;   // скоба, крючок
+    const gr = ext([[-0.11, Y - 0.04], [-0.05, Y - 0.04], [-0.03, Y - 0.16], [-0.085, Y - 0.165]], 0.03, 0x1a1a1a);
+    const mg = box(0.024, 0.012, 0.05, 0x2a2b2d, 0, Y - 0.17, -0.06);
+    g.userData.mag = grp(0, Y - 0.1, -0.07, [mg]); g.userData.slide = gr;
+    cyl(0.0048, 0.0048, 0.003, 0x030303, 0, Y, -0.246);
+    g.userData.muzzle = new V3(0, Y, -0.25);
+    g.userData.sight = { y: Y + 0.025, rail: new V3(0, Y + 0.02, -0.12), side: true };
   } else if (look === 'rpg') {
     // РПГ-7В: труба с деревянной теплозащитой, раструб, две рукояти, ПГО-7, выстрел ПГ-7 в стволе
     const OL = 0x4b5636, Y = -0.07;
@@ -1558,6 +1588,9 @@ function buildArms(cfg) {
 const ARMS_AT = {
   ak:  { r: [0, -0.157, -0.134], rt: -0.27, gr: 0.02, l: [0, -0.072, -0.575], lr: 0.03 },
   rpk: { r: [0, -0.157, -0.134], rt: -0.27, gr: 0.02, l: [0, -0.072, -0.575], lr: 0.03 },
+  akgp: { r: [0, -0.157, -0.134], rt: -0.27, gr: 0.02, l: [0, -0.112, -0.52], lr: 0.026 },
+  saiga: { r: [0, -0.157, -0.134], rt: -0.27, gr: 0.02, l: [0, -0.072, -0.56], lr: 0.03 },
+  pya: { r: [0, -0.112, -0.05], rt: -0.2, gr: 0.017, l: [-0.012, -0.125, -0.075], lr: 0.02 },
   pkm: { r: [0, -0.16, -0.134], rt: -0.27, gr: 0.02, l: [0, -0.07, -0.47], lr: 0.034 },
   m4:  { r: [0, -0.155, -0.127], rt: -0.27, gr: 0.019, l: [0, -0.064, -0.52], lr: 0.03 },
   rpg: { r: [0, -0.142, -0.028], rt: -0.28, gr: 0.018, l: [0, -0.07, -0.42], lr: 0.025 },
@@ -1570,7 +1603,7 @@ const ARMS_AT = {
   m107:  { r: [0, -0.17, -0.137], rt: -0.27, gr: 0.02, l: [0, -0.07, -0.47], lr: 0.04 },
   ksvk:  { r: [0, -0.157, -0.134], rt: -0.27, gr: 0.02, l: [0, -0.085, -0.4], lr: 0.04 },
 };
-const HIP_S = new V3(0.13, -0.112, -0.13), HIP_I = new V3(0.125, -0.09, -0.08), HIP_R = new V3(0.17, -0.03, 0.05), ADS = new V3(0, 0, -0.1);
+const HIP_P = new V3(0.07, -0.035, -0.27), HIP_S = new V3(0.13, -0.112, -0.13), HIP_I = new V3(0.125, -0.09, -0.08), HIP_R = new V3(0.17, -0.03, 0.05), ADS = new V3(0, 0, -0.1);
 const VMROT = { y: 0.035, z: -0.07, x: 0.02 };   // оружие у бедра почти параллельно линии взгляда
 // оптика на оружии: 3D-модели коллиматора, голографа, ACOG, оптики 2–6×, ПСО; axis — высота оптической оси над основанием
 const LENS = new THREE.MeshBasicMaterial({ color: 0x9fb0a0, transparent: true, opacity: 0.1, depthWrite: false, side: THREE.DoubleSide });
@@ -2066,7 +2099,7 @@ function updateWeaponUI() {
 }
 function ammoText(rf, st) { return rf.type === 'rocket' ? st.ammo + ' + ' + (st.reserve == null ? '∞' : st.reserve) : st.ammo + '/' + rf.mag + (st.mags != null ? ' · ' + st.mags : ''); }
 // переводчик огня: одиночный / автоматический (как в Squad/Arma); у ПКМ — только автомат
-const canSel = (rf) => (rf.type === 'auto' && !rf.mounted && rf.org !== 'BOT' && rf.id !== 'pkm') || !!rf.alt;
+const canSel = (rf) => (rf.type === 'auto' && !rf.mounted && rf.org !== 'BOT' && rf.id !== 'pkm' && !rf.semiOnly) || !!rf.alt;
 function toggleFireMode() {
   const rf = curRifle(), st = curTur(); if (!canSel(rf) || HOOK.dead) return;
   if (rf.alt) { if (HOOK.vehGunSwap) HOOK.vehGunSwap(); return; }   // БТР: КПВТ ⇄ ПКТ
@@ -2184,6 +2217,7 @@ function fire() {
   const ae = HOOK.autoElev ? HOOK.autoElev(dir, rf) : 0;
   if (rf.type === 'rocket') {
     d.applyAxisAngle(right, gauss() * disp + ae); d.applyAxisAngle(up, gauss() * disp);
+    if (rf.gl && HOOK.launchGL) { const o = camera.position.clone().addScaledVector(up, -0.1).addScaledVector(dir, 0.7); HOOK.launchGL(o, d, HOOK.playerTeam || 'h', true); sfx('click', 0.6); REC.v += 0.3; flash.material.opacity = 0.6; updateWeaponUI(); return; }
     if (HOOK.launchRocket) HOOK.launchRocket(camera.position.clone().addScaledVector(up, -0.07).addScaledVector(dir, 0.9), d, HOOK.playerTeam || 'h', true, !!rf.smoke);
     REC.v += 0.5 * rf.recoil;
     flash.material.opacity = 1;
@@ -2197,6 +2231,7 @@ function fire() {
   const auto = rf.type === 'auto';
   const tr = S.tracers && (!auto || STATS.shots % (rf.id === 'pkm' || rf.id === 'kpvt' ? 2 : 3) === 0) ? (rf.veh ? 0xff5a26 : 0xff9a3c) : 0;
   const b = spawnBullet({ team: HOOK.playerTeam || 'h', player: true, rf, origin, dir: d, mv, tracer: tr, aim: aimedTarget(origin, dir), aimDir: dir });
+  if (rf.pellets) for (let i = 1; i < rf.pellets; i++) { const dp = d.clone(); dp.applyAxisAngle(right, gauss() * rf.pelSpread * 0.001); dp.applyAxisAngle(up, gauss() * rf.pelSpread * 0.001); spawnBullet({ team: HOOK.playerTeam || 'h', player: true, rf, origin, dir: dp, mv: mv + gauss() * 8, tracer: 0 }); }
   // отдача, звук, вспышка
   const sk = stOf().kick * rf.recoil * (rf.veh ? 0.45 : 1);   // турель техники держит отдачу
   const rk = 0.4 + 0.6 * REST.k;
@@ -2743,7 +2778,7 @@ const _rp = { hand: new V3(), mag: new V3(), roll: 0, pitch: 0, dx: 0, dy: 0, ma
 function vmReloadPose(rf, U, u) {
   const R = _rp, G = U.magGrab || new V3(0, -0.1, 0.25), B = U.boltGrabL || G;
   R.mag.set(0, 0, 0); R.magRot = 0; R.magVis = true; R.bolt = 0;
-  if (rf.type === 'rocket') {
+  if (rf.type === 'rocket' && !rf.gl) {
     const fr = [G.x, G.y, G.z - 0.5];
     const h = kf([[0, [0, 0, 0]], [0.15, [-0.06, -0.38, 0.22]], [0.45, [-0.06, -0.38, 0.22]], [0.62, fr], [0.8, [G.x, G.y, G.z]], [0.88, [G.x, G.y, G.z]], [1, [0, 0, 0]]], u);
     R.hand.set(h[0], h[1], h[2]);
@@ -2895,7 +2930,7 @@ function applyCamera(dt) {
   if (sc.iron && (AIM.mode === 'scope' || AIM.blend > 0.01)) fov = lerp(S.fov || 65, sc.fov, AIM.blend);
   if (Math.abs(camera.fov - fov) > 1e-4) { camera.fov = fov; camera.updateProjectionMatrix(); }
   // ===== оружие в руках: позиция, инерция, ходьба, бег, стойки, перезарядка, затвор, смена оружия, действия =====
-  const hip = rf.type === 'rocket' ? HIP_R : rf.type === 'sniper' ? HIP_S : HIP_I;
+  const hip = rf.type === 'rocket' && !rf.gl ? HIP_R : rf.type === 'sniper' ? HIP_S : rf.look === 'pya' ? HIP_P : HIP_I;
   const k = AIM.blend, U = (rifleHolder.children[0] || {}).userData || {}, vr = (rf.type === 'auto' && !rf.mounted ? 1 : 0.35) * (1 - k);
   VM.spr += ((P.sprint ? 1 : 0) - VM.spr) * Math.min(1, dt * 7);
   const prone = P.stance === 2, crawl = prone ? P.moving : 0;
@@ -2930,7 +2965,7 @@ function applyCamera(dt) {
   // перезарядка и затвор: кисти, магазин и рукоятка двигаются по ключам
   const Lr = U.L, Rr = U.R, sc2 = U.scale || 1;
   if (Lr) Lr.position.set(0, 0, 0); if (Rr) Rr.position.set(0, 0, 0);
-  if (U.mag) { U.mag.position.copy(U.magRest); U.mag.rotation.set(0, 0, 0); U.mag.visible = !(rf.type === 'rocket' && curTur().ammo <= 0 && reloadT <= 0); }
+  if (U.mag) { U.mag.position.copy(U.magRest); U.mag.rotation.set(0, 0, 0); U.mag.visible = !(rf.type === 'rocket' && !rf.gl && curTur().ammo <= 0 && reloadT <= 0); }
   if (U.bolt) U.bolt.position.copy(U.boltRest);
   if (reloadT > 0 && reloadDur > 0) {
     const u = clamp(1 - reloadT / reloadDur, 0, 1), P_ = vmReloadPose(rf, U, u);
@@ -3490,7 +3525,7 @@ function renderMenu() {
   RIFLES.forEach((r, i) => {
     if (r.mounted) return;
     const b = document.createElement('button'); b.type = 'button'; b.className = 'rc' + (i === S.rifle ? ' on' : '');
-    const kind = r.org === 'BOT' ? 'робот' : r.type === 'auto' ? (r.id === 'pkm' ? 'пулемёт' : 'автомат') : r.type === 'rocket' ? 'гранатомёт' : 'снайперская';
+    const kind = r.org === 'BOT' ? 'робот' : r.semiOnly ? (r.pellets ? 'дробовик' : 'пистолет') : r.gl ? 'подствольник' : r.type === 'auto' ? (r.id === 'pkm' ? 'пулемёт' : 'автомат') : r.type === 'rocket' ? 'гранатомёт' : 'снайперская';
     const desc = r.org === 'BOT' ? (r.type === 'rocket' ? '4 ракеты в пакете · до 500 м<br>цифровой прицел с вычислителем' : r.type === 'sniper' ? 'V0 ' + r.mv + ' м/с · полуавтомат<br>цифровой прицел' : 'V0 ' + r.mv + ' м/с · ' + r.rpm + ' выстр/мин<br>цифровой прицел с вычислителем') :
       r.type === 'rocket' ? 'V0 117 → 295 м/с · до 500 м<br>ПГО-7, кумулятивная граната' :
       r.type === 'auto' ? 'V0 ' + r.mv + ' м/с · ' + r.rpm + ' выстр/мин<br>открытый прицел (мушка) · ' + r.mag + ' патр.' :
@@ -3612,7 +3647,7 @@ function loop(now) {
   simT += sdt;
   sndBudget = Math.max(0, sndBudget - dt * 14);
   if (started && $('menu').hidden) updatePlayer(dt);
-  if (fireHeld && curRifle().type === 'auto' && !curTur().one && started && $('menu').hidden) fire();
+  if (fireHeld && curRifle().type === 'auto' && !curRifle().semiOnly && !curTur().one && started && $('menu').hidden) fire();
   if (HM.t > 0) HM.t -= dt;
   if (DN.on && started) dnTick(sdt);
   if (HOOK.update) HOOK.update(dt, sdt);

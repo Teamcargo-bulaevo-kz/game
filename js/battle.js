@@ -938,6 +938,7 @@ function makeUnit(team, cls, pos, yaw) {
     if (cls === 'lead') u.smokes = 2; else if (cls === 'rifle' || cls === 'medic') u.smokes = 1;
   }
   u.smokeRk = cls === 'rpg' || cls === 'rocket' ? 1 : 0;
+  u.vog = cls === 'lead' ? 4 : cls === 'rifle' && Math.random() < 0.5 ? 3 : 0;   // ГП-25 у командира и половины стрелков
   units.push(u);
   return u;
 }
@@ -1595,6 +1596,40 @@ function launchRocket(origin, dir, team, player, owner, smoke) {
   if (owner) owner.firedT = B.t;
 }
 HOOK.launchRocket = (o, d, team, player, smoke) => launchRocket(o, d, team, player, null, smoke);
+// ===== ГП-25: ВОГ-25 — навесом, без двигателя, 76 м/с; прицел-дальномер сам ставит угол возвышения по точке взгляда =====
+const VOG_V = 76;
+function glElev(D, dy) {   // угол над горизонтом для попадания в точку на дальности D и превышении dy (без сопротивления)
+  const v2 = VOG_V * VOG_V, g = 9.81, disc = v2 * v2 - g * (g * D * D + 2 * dy * v2);
+  return disc < 0 ? Math.PI / 4 : Math.atan((v2 - Math.sqrt(disc)) / (g * D));
+}
+const _ar0 = new V3(), _ar1 = new V3();
+function aimRange(org, dir, max) {   // дальность до земли/постройки по линии взгляда
+  for (let d = 4; d < max; d += 2) {
+    const x = org.x + dir.x * d, y = org.y + dir.y * d, z = org.z + dir.z * d;
+    if (y <= terrainH(x, z) + 0.05) return d;
+    if (d > 8 && (d & 3) === 0) for (const u of units) { if (!u.alive || Math.abs(u.pos.x - x) > 1.3 || Math.abs(u.pos.z - z) > 1.3) continue; const hy = y - u.pos.y; if (hy > -0.3 && hy < 2.1) return d; }   // на кого смотрим
+    if (staticHit(_ar0.set(org.x + dir.x * (d - 2), org.y + dir.y * (d - 2), org.z + dir.z * (d - 2)), _ar1.set(x, y, z)) != null) return d;
+  }
+  return max;
+}
+function launchGL(origin, aimDir, team, player, owner, tgt) {
+  const a = aimDir.clone().normalize();
+  let D, dy;
+  if (tgt) { D = Math.hypot(tgt.x - origin.x, tgt.z - origin.z); dy = tgt.y - origin.y; }
+  else { const R = aimRange(origin, a, 420); D = R * Math.hypot(a.x, a.z); dy = a.y * R; }
+  D = clamp(D, 8, 420);
+  const el = glElev(D, dy) + (player ? 0 : gauss() * 0.012), h = Math.hypot(a.x, a.z) || 1;
+  const d = new V3(a.x / h * Math.cos(el), Math.sin(el), a.z / h * Math.cos(el));
+  const r = { p: origin.clone(), v: d.multiplyScalar(VOG_V), t: 0, team, player, owner: owner || null, mesh: rocketMesh(), acc: 0, sm: 0, gl: true };
+  r.mesh.scale.setScalar(0.3); r.mesh.userData.fl.visible = false;
+  scene.add(r.mesh); rockets.push(r);
+  const dist = origin.distanceTo(camera.position), AC = SS.getAC();
+  if (AC) SS.noiseHit(AC.currentTime + dist / 343, 0.12, 'lowpass', 400, clamp(14 / (dist + 14), 0.04, 0.8));
+  if (player) { PL.firedT = B.t; if (isFriend(team)) feed('ВОГ: дальность ' + Math.round(D) + ' м', 'me'); }
+  if (owner) { owner.firedT = B.t; }
+  return r;
+}
+HOOK.launchGL = (o, d, team, player) => launchGL(o, d, team, player, null, null);
 // ПТУР «Конкурс»: полуавтоматическое наведение по проводам — ракета идёт в точку, куда смотрит прицел наводчика
 function launchAtgm(v, player, tgt) {
   if (!v.alive || v.atgm <= 0) return false;
@@ -1654,7 +1689,7 @@ function updateRockets(dt) {
     let hit = null;
     while (r.acc >= 0.004 && !hit) {
       r.acc -= 0.004;
-      _rp0.copy(r.p); if (r.atgm) atgmStep(r, 0.004); else rocketStep(r, 0.004);
+      _rp0.copy(r.p); if (r.atgm) atgmStep(r, 0.004); else if (r.gl) { r.v.y -= 9.81 * 0.004; r.p.addScaledVector(r.v, 0.004); r.t += 0.004; } else rocketStep(r, 0.004);
       const p0 = _rp0, p1 = r.p;
       let best = null;
       if (B.active) {
@@ -1674,20 +1709,21 @@ function updateRockets(dt) {
       const g1 = terrainH(p1.x, p1.z);
       if (p1.y <= g1) { const g0 = terrainH(p0.x, p0.z), e0 = p0.y - g0, e1 = p1.y - g1, f = e0 > 0 ? e0 / (e0 - e1) : 0; if (!best || f < best.t) best = { t: f }; }
       if (best) hit = { pt: new V3().lerpVectors(p0, p1, best.t), u: best.u, zone: best.zone, tg: best.tg, veh: best.veh };
-      else if (r.t > (r.atgm ? 20 : 4.5)) hit = { pt: r.p.clone(), air: true };
+      else if (r.t > (r.atgm ? 20 : r.gl ? 14 : 4.5)) hit = { pt: r.p.clone(), air: true };
     }
     if (hit) {
       if (hit.tg) { const T = hit.tg.T; T.hits.push({ a: hit.tg.a, b: T.kind === 'steel' ? hit.tg.b + 0.735 : hit.tg.b, score: 10 }); if (T.kind === 'ring') SS.paintRing(T); else { SS.paintSteel(T); T.swingV += 6; } }
       if (r.smoke) { SS.spawnPuff(hit.pt, 0xcfcac0, 1.5, 3, 6, 1.2, 0.5); smokeWall(hit.pt, r.v, 3); scene.remove(r.mesh); rockets.splice(i, 1); continue; }
-      explode(hit.pt, r.atgm ? 2.6 : 1.6, { weap: r.atgm ? 'atgm' : undefined, owner: r.player ? PL : r.owner, by: r.player ? 'player' : '', direct: hit.u ? { u: hit.u, zone: hit.zone } : null, veh: hit.veh, ground: !hit.air });
+      if (r.gl && r.t < 0.25) { SS.spawnPuff(hit.pt, 0x8a8070, 0.3, 0.6, 2, 0.3, 0.1); scene.remove(r.mesh); rockets.splice(i, 1); continue; }   // ВОГ взводится через 10–15 м
+      explode(hit.pt, r.atgm ? 2.6 : r.gl ? 0.8 : 1.6, { weap: r.atgm ? 'atgm' : r.gl ? 'grenade' : undefined, owner: r.player ? PL : r.owner, by: r.player ? 'player' : '', direct: hit.u ? { u: hit.u, zone: hit.zone } : null, veh: hit.veh, ground: !hit.air });
       scene.remove(r.mesh); rockets.splice(i, 1);
       continue;
     }
     r.mesh.position.copy(r.p);
     r.mesh.lookAt(_v.copy(r.p).sub(r.v));
-    r.mesh.userData.fl.visible = r.t > 0.06 && (r.t < 0.56 || !!r.atgm);
+    r.mesh.userData.fl.visible = !r.gl && r.t > 0.06 && (r.t < 0.56 || !!r.atgm);
     r.sm += dt;
-    if (r.sm > 0.03) { r.sm = 0; SS.spawnPuff(r.p, r.t < 0.56 ? 0xd9d4c8 : 0xa9a49a, 0.5, 2.2, 1, 0.15, 0.03); }
+    if (r.sm > 0.03 && !r.gl) { r.sm = 0; SS.spawnPuff(r.p, r.t < 0.56 ? 0xd9d4c8 : 0xa9a49a, 0.5, 2.2, 1, 0.15, 0.03); }
   }
 }
 const RK_TABLE = (function () {
@@ -2070,15 +2106,15 @@ function drawMinimap() {
 
 /* ================= роли и задачи ================= */
 const ROLES_H = {
-  rifle:  { w: ['ak', 'rpg'], gren: 3, kits: 1, rockets: 2, text: 'Стрелок: АК-74М (по умолчанию с коллиматором), РПГ с 2 гранатами, 3 ручные гранаты.', obj: 'Уничтожить 2 робота', need: 2, val: () => B.kills },
-  mg:     { w: ['pkm', 'rpk'], gren: 1, kits: 1, text: 'Пулемётчик: ПКМ и РПК-16. Прижимать противника, прикрывать перебежки.', obj: 'Уничтожить 2 робота', need: 2, val: () => B.kills },
-  sniper: { w: ['svd', 'vss', 'ksvk'], gren: 0, kits: 1, text: 'Снайпер: СВД, бесшумный «Винторез», КСВК 12,7. Ночью — тепловизор.', obj: 'Уничтожить 2 разведчика, ракетчика или миномётчика', need: 2, val: () => (B.kc.scout || 0) + (B.kc.rocket || 0) + (B.kc.mortar || 0) },
-  rpg:    { w: ['rpg', 'rpgs', 'ak'], gren: 1, kits: 1, rockets: 6, text: 'Гранатомётчик: РПГ-7 (6 гранат) и АК.', obj: 'Уничтожить 2 тяжёлых или ракетных робота', need: 2, val: () => (B.kc.heavy || 0) + (B.kc.rocket || 0) },
-  medic:  { w: ['ak'], gren: 1, kits: 5, text: 'Санитар: 5 аптечек. Кнопка «АПТЕЧКА» рядом с раненым перевязывает его (+25).', obj: 'Перевязать 4 раненых', need: 4, val: () => B.healed },
-  mortar: { w: ['ak'], gren: 1, kits: 1, text: 'Миномётчик: свой 82-мм миномёт на позиции (кнопка «К МИНОМЁТУ»). Бинокль → лазер → «СБР» берёт дальность и азимут, ▲▼ ±25 м.', obj: 'Уничтожить миномётом 3 робота', need: 3, val: () => B.kw.mortar || 0 },
-  captain: { w: ['ak', 'rpg'], gren: 2, kits: 2, rockets: 2, art: 5, text: 'Капитан взвода: командует всеми отделениями («ЕЩЁ» → команды: взвод вперёд, держать рубеж, отход), 5 заявок на артиллерию, своя тройка.', obj: 'Победить, сохранив больше половины взвода', need: 1, val: () => (B.capOK ? 1 : 0) },
-  driver: { w: ['ak'], gren: 1, kits: 1, text: 'Мехвод: начинаете бой за рулём БТР-80 (наводчик — свой). АК, ремкомплект: «ЕЩЁ» → «РЕМОНТ» у повреждённой машины. Возите десант, прикрывайте бронёй.', obj: 'Проехать на технике 1 км', need: 1, val: () => ((B.drvM || 0) >= 1000 ? 1 : 0) },
-  lead:   { w: ['ak', 'rpg'], gren: 2, kits: 1, rockets: 3, art: 4, text: 'Командир тройки: АК, РПГ, 4 заявки на артиллерию, команды тройке.', obj: 'Уничтожить 5 роботов силами тройки', need: 5, val: () => B.kills + B.trioKills },
+  rifle:  { w: ['ak', 'gp25', 'rpg', 'pya'], gren: 3, kits: 1, rockets: 2, text: 'Стрелок: АК-74М с подствольником ГП-25 (8 ВОГ, прицел сам берёт дальность по точке взгляда), РПГ с 2 гранатами, пистолет «Грач», 3 ручные гранаты.', obj: 'Уничтожить 2 робота', need: 2, val: () => B.kills },
+  mg:     { w: ['pkm', 'rpk', 'pya'], gren: 1, kits: 1, text: 'Пулемётчик: ПКМ и РПК-16. Прижимать противника, прикрывать перебежки.', obj: 'Уничтожить 2 робота', need: 2, val: () => B.kills },
+  sniper: { w: ['svd', 'vss', 'ksvk', 'pya'], gren: 0, kits: 1, text: 'Снайпер: СВД, бесшумный «Винторез», КСВК 12,7. Ночью — тепловизор.', obj: 'Уничтожить 2 разведчика, ракетчика или миномётчика', need: 2, val: () => (B.kc.scout || 0) + (B.kc.rocket || 0) + (B.kc.mortar || 0) },
+  rpg:    { w: ['rpg', 'rpgs', 'ak', 'pya'], gren: 1, kits: 1, rockets: 6, text: 'Гранатомётчик: РПГ-7 (6 гранат) и АК.', obj: 'Уничтожить 2 тяжёлых или ракетных робота', need: 2, val: () => (B.kc.heavy || 0) + (B.kc.rocket || 0) },
+  medic:  { w: ['ak', 'saiga', 'pya'], gren: 1, kits: 5, text: 'Санитар: 5 аптечек, «Сайга-12» для ближнего боя. Кнопка «АПТЕЧКА» рядом с раненым перевязывает его (+25).', obj: 'Перевязать 4 раненых', need: 4, val: () => B.healed },
+  mortar: { w: ['ak', 'pya'], gren: 1, kits: 1, text: 'Миномётчик: свой 82-мм миномёт на позиции (кнопка «К МИНОМЁТУ»). Бинокль → лазер → «СБР» берёт дальность и азимут, ▲▼ ±25 м.', obj: 'Уничтожить миномётом 3 робота', need: 3, val: () => B.kw.mortar || 0 },
+  captain: { w: ['ak', 'gp25', 'rpg', 'pya'], gren: 2, kits: 2, rockets: 2, art: 5, text: 'Капитан взвода: командует всеми отделениями («ЕЩЁ» → команды: взвод вперёд, держать рубеж, отход), 5 заявок на артиллерию, своя тройка.', obj: 'Победить, сохранив больше половины взвода', need: 1, val: () => (B.capOK ? 1 : 0) },
+  driver: { w: ['ak', 'saiga', 'pya'], gren: 1, kits: 1, text: 'Мехвод: начинаете бой за рулём БТР-80 (наводчик — свой). АК, ремкомплект: «ЕЩЁ» → «РЕМОНТ» у повреждённой машины. Возите десант, прикрывайте бронёй.', obj: 'Проехать на технике 1 км', need: 1, val: () => ((B.drvM || 0) >= 1000 ? 1 : 0) },
+  lead:   { w: ['ak', 'gp25', 'rpg', 'pya'], gren: 2, kits: 1, rockets: 3, art: 4, text: 'Командир тройки: АК, РПГ, 4 заявки на артиллерию, команды тройке.', obj: 'Уничтожить 5 роботов силами тройки', need: 5, val: () => B.kills + B.trioKills },
 };
 const ROLES_R = {
   assault: { w: ['rr'], gren: 2, text: 'Штурмовик: винтовка Р-12, 2 гранаты, быстрый бег.', obj: 'Ворваться в первую траншею', need: 1, val: () => (B.reachedTrench ? 1 : 0) },
@@ -2099,7 +2135,7 @@ function nearCrate() { if (!B.active || !PL.alive) return null; for (const c of 
 const magDefault = (r) => (r.mounted || r.org === 'BOT' ? null : r.type === 'auto' ? (r.mag >= 90 ? 4 : 8) : r.type === 'sniper' ? 7 : null);
 function resupply() { PL.bags = bagsMax();
   const R = roleOf();
-  RIFLES.forEach((r) => { const t = TUR[r.id]; if (t.mags != null) t.mags = magDefault(r); if (r.type === 'rocket' && r.org !== 'BOT') t.reserve = R.rockets != null ? R.rockets : 2; });
+  RIFLES.forEach((r) => { const t = TUR[r.id]; if (t.mags != null) t.mags = magDefault(r); if (r.type === 'rocket' && r.org !== 'BOT') t.reserve = r.gl ? 8 : R.rockets != null ? R.rockets : 2; });
   PL.gren = Math.max(PL.gren || 0, R.gren || 0); PL.kit = Math.max(PL.kit, R.kits || 1);
   updateGrenBtn(); updateMedBtn(); $('bGren').hidden = !(PL.gren > 0); SS.updateWeaponUI();
   feed('Боеприпасы, гранаты и аптечки пополнены', 'me');
@@ -2589,6 +2625,14 @@ function updateHuman(u, dt) {
   const pHit = Math.min(1, Math.pow(size / (base * 0.001 * D + 1e-3), 2));
   if (pHit < 0.035 && u.cls !== 'mg') { u.cool = 0.6; return; }
   const vel = t.isPlayer ? PL.vel : t.vel;
+  // ГП-25: по укрывшимся в траншее/за укрытием на 40–350 м — навесом ВОГ
+  if (u.vog > 0 && !isBot(u) && D > 40 && D < 350 && B.t > (u.vogT || 0) && (t.isPlayer ? P.stance > 0 : t.crouch > 0.5 || t.state === 'pos') && Math.random() < 0.3) {
+    const tp = aimPointOf(t, 'torso', new V3()); tp.y -= 0.6;
+    launchGL(muzzle(u, new V3()), tp.clone().sub(u.pos).normalize(), u.team, false, u, tp);
+    u.vog--; u.vogT = B.t + rnd(7, 13); u.cool = rnd(1.8, 2.6); u.aimT = 0; u.mag = Math.max(u.mag, 1);
+    if (isFriend(u.team) && Math.random() < 0.3) vSay(pickR(['Выстрел!', 'ВОГом накрою!', 'Подствольник!']), u);
+    return;
+  }
   if (u.cls === 'rpg') {
     // по бронетехнике: в лоб не бьём, если можно зайти в борт или корму
     const tv = t.veh || (t.isPlayer && B.veh ? B.veh.v : null);
@@ -4385,7 +4429,7 @@ function advLoadout(role) {
   }
   B.loadout = []; ids.forEach((id) => { const i = WIDX(id); if (i >= 0 && B.loadout.indexOf(i) < 0) B.loadout.push(i); });
   if (!B.loadout.length) B.loadout.push(WIDX('ak'));
-  RIFLES.forEach((r) => { const t = TUR[r.id]; t.mags = magDefault(r); t.ammo = r.mag; t.reserve = r.type === 'rocket' ? (r.smoke ? 1 : (R.rockets || 0)) : null; });
+  RIFLES.forEach((r) => { const t = TUR[r.id]; t.mags = magDefault(r); t.ammo = r.mag; t.reserve = r.type === 'rocket' ? (r.gl ? 8 : r.smoke ? 1 : (R.rockets || 0)) : null; });
   SS.selectRifle(B.loadout[0]); SS.setAim('hip'); SS.updateWeaponUI();
   PL.kit = R.kits; PL.gren = R.gren; updateGrenBtn(); updateMedBtn();
   $('bGren').hidden = !(PL.gren > 0); $('bMed').hidden = false; $('bRepair').hidden = M.role !== 'driver'; $('bSquad').hidden = M.role !== 'lead'; $('bRally').hidden = M.role !== 'lead'; $('bFob').hidden = M.role !== 'lead'; PL.bags = bagsMax();
@@ -6563,7 +6607,7 @@ function startBattle() {
   }
   ids.forEach((id) => { const i = WIDX(id); if (i >= 0 && B.loadout.indexOf(i) < 0) B.loadout.push(i); });
   if (!B.loadout.length) B.loadout.push(WIDX(PL.robot ? 'rr' : 'ak'));
-  RIFLES.forEach((r) => { TUR[r.id].mags = magDefault(r); TUR[r.id].ammo = r.mag; TUR[r.id].reserve = r.type === 'rocket' ? (r.smoke ? 0 : r.org === 'BOT' ? 3 : (R.rockets != null ? R.rockets : 2)) : null; });
+  RIFLES.forEach((r) => { TUR[r.id].mags = magDefault(r); TUR[r.id].ammo = r.mag; TUR[r.id].reserve = r.type === 'rocket' ? (r.gl ? 8 : r.smoke ? 0 : r.org === 'BOT' ? 3 : (R.rockets != null ? R.rockets : 2)) : null; });
   SS.selectRifle(B.loadout[0]);
   ['bbar', 'hp', 'feed', 'minimap', 'obj'].forEach((id) => { const e = $(id); if (e) e.hidden = false; });
   document.body.classList.add('battle');
@@ -6637,7 +6681,7 @@ $('endWatch').addEventListener('click', () => {
 
 HOOK.startBattle = startBattle;
 HOOK.stopBattle = stopBattle;
-HOOK._dbg = { smokes, pickTarget, threat, staffHit, STAFF, campVehDest, teamMed, teamC, PT, VEH, VK, rockets, launchAtgm, MINES, mineAdd, sapperTick, minesTick, vehFaceFrom, vehBlocked, vehEnter, vehExit, vehSeat, vehSpawn, vehDrive, vehBlast, vehBullet, vehBoardReq, squads, motorTick, bagMesh, BUILT, advSpawnOpts, smokeAt: (x, z) => makeSmoke(new V3(x, terrainH(x, z), z), rnd(12, 15), 80), SOLID, ELEV, hurtPlayer, downHuman, retreatTo, orderTo, POI, CCP, elevY, takeOver, killDowned, playerDie, drops, crates, units, B, PL, explode, squads, covers, partDamage, hurtHuman, TK, smokes, nests, mortars, squadCmd, grenades, raiseAlarm, smokeBetween, visibleNow, los };
+HOOK._dbg = { aimRange, staticHit, rockets, launchGL, smokes, pickTarget, threat, staffHit, STAFF, campVehDest, teamMed, teamC, PT, VEH, VK, rockets, launchAtgm, MINES, mineAdd, sapperTick, minesTick, vehFaceFrom, vehBlocked, vehEnter, vehExit, vehSeat, vehSpawn, vehDrive, vehBlast, vehBullet, vehBoardReq, squads, motorTick, bagMesh, BUILT, advSpawnOpts, smokeAt: (x, z) => makeSmoke(new V3(x, terrainH(x, z), z), rnd(12, 15), 80), SOLID, ELEV, hurtPlayer, downHuman, retreatTo, orderTo, POI, CCP, elevY, takeOver, killDowned, playerDie, drops, crates, units, B, PL, explode, squads, covers, partDamage, hurtHuman, TK, smokes, nests, mortars, squadCmd, grenades, raiseAlarm, smokeBetween, visibleNow, los };
 HOOK.nextWeapon = function () {
   if (!B.active) { SS.selectRifle(S.rifle + 1); return; }
   if (B.mounted || B.mortarMode) return;
