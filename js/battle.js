@@ -1121,7 +1121,7 @@ function blendPV(u, keys, rate) { const k = Math.min(1, rate); for (const key of
 
 function downHuman(u, by, dir, blast) {
   if (!u.alive) return;
-  u.alive = false; u.down = true; u.state = 'down'; u.downT = B.t; B.humansDown++; u.prone = false; u.proneK = 0;
+  u.alive = false; u.down = true; u.state = 'down'; u.downT = B.t; u.tqT = Math.random() < 0.45 ? B.t + rnd(6, 13) : 0; B.humansDown++; u.prone = false; u.proneK = 0;
   if (u.spot) { u.spot.used = null; u.spot = null; }
   if (u.nest) { u.nest.crew = u.nest.crew.filter((c) => c !== u); u.nest = null; }
   if (u.mortar) { u.mortar.crew = u.mortar.crew.filter((c) => c !== u); u.mortar = null; }
@@ -3062,7 +3062,7 @@ function setupPoints() {
     scene.add(gr); ptsMeshes.push(gr); return p;
   });
   const n = (t) => units.filter((u) => u.team === t).length + (PL.team === t ? 1 : 0);
-  B.tk = { h: 150, r: 150 }; B.tkD = { h: 80 / Math.max(4, n('h')), r: 80 / Math.max(4, n('r')) }; B.tkT = 5; B.waveT = 30; B.waveDead = { h: 0, r: 0 };
+  B.tk = { h: 260, r: 260 }; B.tkD = { h: 80 / Math.max(4, n('h')), r: 80 / Math.max(4, n('r')) }; B.tkT = 5; B.waveT = 30; B.waveDead = { h: 0, r: 0 };
 }
 function pickPoint(g, team, c) {
   if (ADVM()) return advPick(g, team, c);
@@ -3093,7 +3093,7 @@ function pointsTick(dt) {
     p.flagM.color.setRGB(lerp(0.75, col[0], k), lerp(0.75, col[1], k), lerp(0.75, col[2], k));
   }
   B.tkT -= dt;
-  if (B.tkT <= 0) { B.tkT = 5; const oh = B.pts.filter((p) => p.own === 'h').length, or = B.pts.filter((p) => p.own === 'r').length; if (oh > or) B.tk.r -= (oh - or) * 3; else if (or > oh) B.tk.h -= (or - oh) * 3; }
+  if (B.tkT <= 0) { B.tkT = 5; const oh = B.pts.filter((p) => p.own === 'h').length, or = B.pts.filter((p) => p.own === 'r').length; if (oh > or) B.tk.r -= oh - or; else if (or > oh) B.tk.h -= or - oh; }
   for (const u of units) if (!u.alive && !u.tkC) { u.tkC = true; B.tk[u.team] -= B.tkD[u.team]; B.waveDead[u.team]++; }
   B.waveT -= dt;
   if (B.waveT <= 0) { B.waveT = 30; ['h', 'r'].forEach((t) => { const n = Math.min(8, B.waveDead[t]); if (n >= 2 && B.tk[t] > 0) { B.waveDead[t] -= n; reinforce(t, n, 'Свежие силы с базы'); } }); }
@@ -3116,7 +3116,7 @@ function ccpFor(team, p) {
   let list;
   if (WALL()) list = [{ pos: new V3(B.wm[team][0], terrainH(B.wm[team][0], B.wm[team][1] + (team === 'h' ? 25 : -25)), B.wm[team][1] + (team === 'h' ? 25 : -25)), name: 'тыл' }];
   else if (team === defTeam()) list = CCP;
-  else { const q = B.scen === 'att' ? new V3(0, 0, -630) : EVILL; list = [{ pos: new V3(q.x, terrainH(q.x, q.z), q.z), name: B.scen === 'att' ? 'ЛЗ' : 'тыл' }]; }
+  else { const q = B.scen === 'att' ? new V3(0, 0, -630) : EVILL; list = [{ pos: new V3(q.x, terrainH(q.x, q.z), q.z), name: B.scen === 'att' ? 'ЛЗ' : 'тыл' }]; if (B.scen === 'def') list.push({ pos: new V3(0, terrainH(0, -560), -560), name: 'пункт сбора раненых' }); }
   let b = null, bd = 1e9; for (const c of list) { const d = Math.hypot(c.pos.x - p.x, c.pos.z - p.z); if (d < bd) { bd = d; b = c; } } return b;
 }
 function killDowned(u, how, by) {
@@ -3141,6 +3141,8 @@ function woundsTick(dt) {
   for (const u of units) {
     if (!u.down || u.alive || u.dead || u.evac || isBot(u)) continue;
     if (u.carrier) { u.downT += dt; continue; }
+    // жгут: почти половина раненых сама останавливает кровь — у товарищей есть время донести их до медпункта
+    if (u.tqT && !u.stab && !B.match && B.t > u.tqT) { u.tqT = 0; u.stab = true; if (isFriend(u.team) && (u.squad === PL.squad || Math.random() < 0.25)) feed(clsName(u.cls) + ': наложил жгут, держусь — вынесите!', 'me'); }
     if (B.t - u.downT > (u.stab ? 150 : ADVM() ? 40 : 15)) killDowned(u, 'bleed');
   }
 }
@@ -3188,7 +3190,7 @@ function carryTick() {
     if (units.some((m) => m.carry && m.squad === d.squad)) continue;
     let best = null, bd = 40;
     for (const h of units) {
-      if (!h.alive || h.team !== d.team || isBot(h) || h.carry || h.patient || h.nest || h.mortar || h.chute || h.state === 'camp' || (h.orderT && B.t < h.orderT) || h.supp > 1.5) continue;
+      if (!h.alive || h.team !== d.team || isBot(h) || h.veh || h.toVeh || h.carry || B.t < (h.noCarryT || 0) || h.patient || h.nest || h.mortar || h.chute || h.state === 'camp' || (h.orderT && B.t < h.orderT) || h.supp > 1.5) continue;
       if (h.squad && h.squad.player) continue;
       const dd = h.pos.distanceTo(d.pos); if (dd >= bd) continue;
       if ([...TK[h.team].values()].some((q) => B.t - q.t < 8 && q.pos.distanceTo(h.pos) < 70)) continue;
@@ -3202,6 +3204,9 @@ function carryTick() {
 function carryStep(u, dt) {
   const b = u.carry;
   if (!b || b.dead || b.alive || b.evac) { u.carry = null; if (b) b.carrier = null; u.state = 'pos'; return; }
+  // нет продвижения 12 с (сел в машину, упёрся в препятствие) — отпустить раненого, пусть возьмёт другой
+  if (u.cyB !== b || !u.cyP || u.pos.distanceTo(u.cyP) > 1.5) { u.cyB = b; u.cyP = u.pos.clone(); u.cyT = B.t; }
+  if (u.veh || B.t - u.cyT > 12) { u.carry = null; b.carrier = null; b.carryTo = null; u.cyB = null; u.noCarryT = B.t + 40; u.state = 'pos'; u.orderT = 0; return; }
   if (u.pos.distanceTo(b.pos) > 2.5) { u.dest = b.pos.clone(); u.crouchT = 0.3; moveUnit(u, dt, u.speed); u.mv = lerp(u.mv, 1, dt * 5); return; }
   if (b.carryTo) {
     if (Math.hypot(b.carryTo.x - u.pos.x, b.carryTo.z - u.pos.z) < 2.2 || B.t - (b.carryT0 || B.t) > 40) { b.carryTo = null; b.sheltered = true; u.carry = null; b.carrier = null; u.state = 'pos'; u.orderT = 0; if (isFriend(u.team) && (u.squad === PL.squad || Math.random() < 0.4)) feed(clsName(u.cls) + ': раненый в укрытии — санитара!', 'me'); return; }
@@ -3301,10 +3306,16 @@ function evacTick(DT, AT) {
 function villageAssault(g, al, team, manT, spotsIn) {
   const sp = spotsIn || POI.vil.spots;
   g.turn = 1 - (g.turn || 0);
+  // рубеж большой (лагерь, мельница, лесополоса): идём к укрытиям, у которых держится противник, а не к ближайшему пустому
+  const foes = units.filter((u) => u.team !== team && u.alive && !u.down && !u.surrendered && !u.recon && !u.veh).map((u) => u.pos); if (PL.alive && PL.team !== team) foes.push(PL.pos);
+  const near = (p, r) => foes.some((f) => Math.abs(f.x - p.x) < r && Math.abs(f.z - p.z) < r);
+  const hot = sp.filter((q) => near(q.pos, 45));
   al.forEach((m, i) => {
     if (m.state === 'move' || (al.length > 1 && i % 2 !== g.turn)) return;
-    const s = sp.reduce((a, q) => (q.pos.distanceTo(m.pos) < a.pos.distanceTo(m.pos) ? q : a), sp[0]);
-    const goal = s ? s.pos : B.fallPt, dd = goal.distanceTo(m.pos);
+    const pool = hot.length ? hot : sp, s = pool.reduce((a, q) => (q.pos.distanceTo(m.pos) < a.pos.distanceTo(m.pos) ? q : a), pool[0]);
+    let goal = s ? s.pos : B.fallPt;
+    if (!hot.length && foes.length) goal = foes.reduce((a, f) => (f.distanceTo(m.pos) < a.distanceTo(m.pos) ? f : a));
+    const dd = goal.distanceTo(m.pos);
     const p = dd < 40 ? goal.clone().add(_v.set(gauss() * 3, 0, gauss() * 3)) : m.pos.clone().lerp(goal, 35 / dd).add(_v.set(gauss() * 4, 0, 0));
     sendTo(m, null, Math.random() * 0.6, p); if (manT) m.run = true;
   });
@@ -3538,7 +3549,7 @@ function rescueTick() {
     if (sheltered(d.pos)) { d.sheltered = true; continue; }
     const aliveT = units.filter((h) => h.alive && h.team === d.team).length, carrying = units.filter((h) => h.alive && h.team === d.team && h.carry).length;
     if (carrying >= Math.max(1, Math.floor(aliveT * 0.15))) continue;      // не больше 15% бойцов на выносе — остальные воюют
-    const helpers = units.filter((h) => h.alive && h.team === d.team && !isBot(h) && !h.carry && !h.patient && !h.nest && !h.mortar && !h.chute && h.state !== 'camp' && h.pos.distanceTo(d.pos) < 40 && !(h.orderT > B.t && h.squad && h.squad.bm))
+    const helpers = units.filter((h) => h.alive && h.team === d.team && !isBot(h) && !h.veh && !h.toVeh && !h.carry && !(B.t < (h.noCarryT || 0)) && !h.patient && !h.nest && !h.mortar && !h.chute && h.state !== 'camp' && h.pos.distanceTo(d.pos) < 40 && !(h.orderT > B.t && h.squad && h.squad.bm))
       .sort((a, b) => a.pos.distanceTo(d.pos) - b.pos.distanceTo(d.pos));
     if (helpers.length < 2) continue;                                       // один тащит — второй обязательно прикрывает
     d.rescueT = B.t + 25;
@@ -3666,7 +3677,7 @@ function crewTick() {
     if (m.crew.length || (m.repl && m.repl.alive && m.repl.toCrew === m)) continue;
     if (m.fixed && lineLost(m.team) && B.line[m.team] >= 3) continue;
     if (!m.shots) continue;                                       // замещаем только работавший миномёт
-    const c = units.filter((u) => u.alive && u.team === m.team && !isBot(u) && ['rifle', 'lead', 'mortar'].includes(u.cls) && !u.carry && !u.patient && !u.nest && !u.mortar && !u.recon && !u.chute && !(u.squad && u.squad.player) && u.pos.distanceTo(m.pos) < 180).sort((a, b) => a.pos.distanceTo(m.pos) - b.pos.distanceTo(m.pos))[0];
+    const c = units.filter((u) => u.alive && u.team === m.team && !isBot(u) && !(B.stN >= 2) && ['rifle', 'lead', 'mortar'].includes(u.cls) && !u.carry && !u.patient && !u.nest && !u.mortar && !u.recon && !u.chute && !(u.squad && u.squad.player) && u.pos.distanceTo(m.pos) < 180).sort((a, b) => a.pos.distanceTo(m.pos) - b.pos.distanceTo(m.pos))[0];
     if (!c) continue;
     c.toCrew = m; m.repl = c; sendTo(c, null, 0, m.pos.clone().add(_v.set(1.1, 0, 0.6)), true); c.orderT = B.t + 45; c.run = true;
     if (isFriend(m.team)) feed(clsName(c.cls) + ': встаю к миномёту вместо выбывшего расчёта', 'me');
@@ -4708,16 +4719,53 @@ function reinforce(team, n, msg) {
   let base, phase = 'march', route = null, wi = 1;
   if (WALL()) { const own = B.wm[team], en = B.wm[enemyTeam(team)]; base = new V3(own[0], 0, own[1] + (team === 'h' ? 150 : -150)); route = [[en[0], en[1]]]; wi = 0; }
   else if (team === attTeam()) { if (team === 'r') { route = ROUTES[B.rfN % ROUTES.length]; base = new V3(route[0][0], 0, route[0][1]); } else { route = HROUTES[B.rfN % HROUTES.length]; base = new V3(route[0][0], 0, route[0][1] - 130); } }
-  else { base = team === 'h' ? new V3(0, 0, 135) : new V3(0, 0, HILL.cz + 70); phase = 'hold'; }
+  else { base = new V3(gauss() * 25, 0, 190); phase = 'hold'; }   // резерв обороны выходит из деревни, а не возникает на позициях
   const g = { id: 'rf' + B.rfN, team, name: 'Подкрепление ' + B.rfN, members: [], phase, route, wi, turn: 0, smoked: false, order: 'hold', tactic: ['front', 'flankL', 'flankR'][B.rfN % 3] };
   for (let i = 0; i < n; i++) {
     const x = base.x + (i - n / 2) * 5, z = base.z + (i % 2) * 4;
     const u = makeUnit(team, comp[i % comp.length], new V3(x, terrainH(x, z), z), team === 'h' ? 0 : Math.PI); u.squad = g; g.members.push(u);
-    if (phase === 'hold') { const s = slots.front.filter((q) => !q.used).sort((a, b) => a.pos.distanceTo(u.pos) - b.pos.distanceTo(u.pos))[0] || slots.rear.find((q) => !q.used); if (s) { sendTo(u, s, i * 0.3); u.run = true; u.home = s; } }
+    const lnR = B.fallback ? 3 : (B.line && B.line[team]) || 0;
+    if (phase === 'hold' && lnR >= 1) { const sp = (lnR >= 3 ? POI.vil.spots : lnR === 2 ? campLineSpots().spots : slots.rear).filter((q) => !q.used).sort((a, b) => Math.hypot(a.pos.x, a.pos.z - 60) - Math.hypot(b.pos.x, b.pos.z - 60))[0]; if (sp) { sendTo(u, sp, i * 0.3); u.run = true; u.home = sp; } }
+    else if (phase === 'hold') { const s = slots.front.filter((q) => !q.used).sort((a, b) => a.pos.distanceTo(u.pos) - b.pos.distanceTo(u.pos))[0] || slots.rear.find((q) => !q.used); if (s) { sendTo(u, s, i * 0.3); u.run = true; u.home = s; } }
   }
   squads.push(g);
   if (isFriend(team)) cmdSay('Подкрепление прибыло: ' + n + (man ? ' бойцов' : ' роботов') + (msg ? '. ' + msg : ''));
   else feed('К противнику подошло подкрепление: ' + n + (man ? ' бойцов' : ' роботов') + (msg ? '. ' + msg : ''), 'bad');
+}
+// бой замер (больше минуты без потерь у обеих сторон): наступающий собирает всех свободных и ведёт перебежками прямо на противника
+function stallTick() {
+  if (B.match || B.pts || !B.pvp || B.evac || B.t < 200) return;
+  const nh = aliveN('h'), nr = aliveN('r'), key = nh * 1000 + nr;
+  if (B.stK !== key) { B.stK = key; B.stT = B.t; B.stT0 = B.t; }
+  const team = WALL() ? (nh >= nr ? 'h' : 'r') : attTeam();
+  // от наступающих осталась горстка, и две минуты тишина — остатки уходят (если это не ваша сторона: за своих решаете вы)
+  // пять минут без единой потери даже после общих атак — штурм выдохся
+  if (B.t - (B.stT0 || B.t) > 300 && B.stN >= 2 && !(PL.alive && PL.team === team)) { endBattle(B.side !== team, WALL() ? 'Противник выдохся и отошёл' : 'Атака выдохлась — противник отошёл', true); return; }
+  if (B.t - (B.stT0 || B.t) > 120 && !(PL.alive && PL.team === team) && aliveN(team) <= Math.max(3, Math.round(((B.n0 && B.n0[team]) || 20) * 0.16)) && aliveN(enemyTeam(team)) > aliveN(team)) { endBattle(B.side !== team, WALL() ? 'Противник разбит — остатки отошли' : 'Атака выдохлась — остатки противника отошли', true); return; }
+  if (B.wd && B.wd[team]) return;
+  if (!B.stPush && B.t - (B.stT || B.t) > 75) {
+    B.stPush = { team, until: B.t + 90 }; B.stN = B.stNK === key ? (B.stN || 0) + 1 : 1; B.stNK = key;
+    // второй бросок подряд без толку — некому идти: миномётчики бросают миномёты и берутся за автоматы (обе стороны: резервов больше нет)
+    if (B.stN >= 2) for (const T of ['h', 'r']) { let n = 0; for (const u of units) if (u.team === T && u.alive && !u.down && u.mortar) { u.mortar.crew = u.mortar.crew.filter((c) => c !== u); u.mortar = null; u.orderT = 0; n++; } if (n) { if (isFriend(T)) cmdSay('Миномётчикам — бросить миномёты, взять автоматы! Все в цепь (' + n + ' чел.)'); else feed('Миномётчики противника взялись за автоматы', 'me'); } }
+    if (isFriend(team)) cmdSay('Топчемся на месте! Всем группам, разведке и экипажам — общий бросок на противника!'); else feed('Противник собрал всех, кто остался, и идёт в общую атаку!', 'bad');
+  }
+  const S1 = B.stPush; if (!S1) return;
+  if (B.stK !== S1.key && S1.key != null && B.t > S1.until) { B.stPush = null; B.stT = B.t; return; }   // пошли потери — бой снова живой
+  S1.key = S1.key == null ? key : S1.key;
+  if (B.t > S1.until) { S1.until = B.t + 90; if (B.stN < 2) { B.stPush = null; B.stT = B.t - 40; return; } }
+  const foes = units.filter((u) => u.team !== S1.team && u.alive && !u.down && !u.surrendered && !u.recon).map((u) => u.pos); if (PL.alive && PL.team !== S1.team) foes.push(PL.pos);
+  if (!foes.length) return;
+  // броня — вперёд вместе с пехотой
+  for (const v of VEH) if (v.alive && v.team === S1.team && v.campV && !(B.veh && B.veh.v === v)) { const f = foes.reduce((a, q) => (q.distanceTo(v.pos) < a.distanceTo(v.pos) ? q : a)); v.campV.catT = B.t + 12; v.campV.catP = f.clone(); }
+  let k = 0;
+  for (const u of units) {
+    if (u.team !== S1.team || !u.alive || u.down || u.veh || u.mortar || u.mortarU || u.nest || u.chute || u.carry || u.patient || u.ags || u.surrendered || (u.squad && u.squad.player) || u.state === 'move') continue;
+    k++; if ((k + Math.floor(B.t / 6)) % 2) continue;   // половина бежит, половина прикрывает
+    const f = foes.reduce((a, q) => (q.distanceTo(u.pos) < a.distanceTo(u.pos) ? q : a)), d = f.distanceTo(u.pos); if (d < 30) continue;
+    const step = Math.min(d - 18, d > 350 ? 110 : 42), p = u.pos.clone().lerp(f, step / d), sp = d < 350 ? nearCover({ pos: p, team: u.team, alive: true }, 16, f) : null;
+    if (sp && sp.pos.distanceTo(f) < d - 12) sendTo(u, sp, Math.random() * 0.6, null, true); else sendTo(u, null, Math.random() * 0.6, p.add(_v.set(gauss() * 5, 0, gauss() * 3)), true);
+    u.run = true; u.orderT = B.t + 8;
+  }
 }
 function campaignTick() {
   for (const e of B.campEv) {
@@ -4725,7 +4773,7 @@ function campaignTick() {
     const ok = e.t != null ? B.t >= e.t : e.low != null ? aliveN(e.lowTeam) < e.low * (B.n0 ? B.n0[e.lowTeam] : 1) : false;
     if (!ok) continue;
     e.done = true;
-    if (e.type === 'reinf') reinforce(e.team, e.n, e.msg);
+    if (e.type === 'reinf') reinforce(e.team, e.n || clamp(Math.round((e.frac || 0.25) * (B.t < 240 ? 1.7 : 1) * ((B.n0 && B.n0[e.team]) || 16)), 3, 16), e.msg);
     else if (e.type === 'weather') { SS.setWeather(e.to); if (isNight() && SS.VIS.mode === 'off' && PL.robot) SS.setVision('thermal'); cmdSay(e.msg || 'Погода меняется'); }
     else if (e.type === 'msg') cmdSay(e.msg);
     else if (e.type === 'veh') campVeh(e);
@@ -4735,8 +4783,10 @@ function campaignTick() {
 function autoVehEv() {
   if (B.scen === 'match' || !B.pvp || S.aiVeh === false || !['def', 'att', 'wall'].includes(B.scen)) return [];
   const A = attTeam(), D = defTeam(), E = (t, team, kind, pass) => ({ t, type: 'veh', team, kind, pass, done: false });
-  if (B.scen === 'def') return [E(45, A, 'tigr', 3), E(100, A, 'btr', 5), E(150, D, 'bmp', 3), E(230, A, 'bmp', 4), E(340, A, 'btr', 5)];
-  if (B.scen === 'att') return [E(60, D, 'bmp', 3), E(80, A, 'btr', 5), E(160, A, 'tigr', 3), E(200, D, 'btr', 4)];   // оборона сразу с бронёй в опорном пункте
+  const RF = (low, team, frac, msg) => ({ low, lowTeam: team, type: 'reinf', team, frac, msg, done: false });   // численность — доля от начальной
+  if (B.scen === 'def') return [E(45, A, 'tigr', 3), E(100, A, 'btr', 5), E(150, D, 'bmp', 3), E(230, A, 'bmp', 4), E(340, A, 'btr', 5), RF(0.5, D, 0.25, 'Резерв из деревни')];
+  if (B.scen === 'att') return [E(60, D, 'bmp', 3), E(80, A, 'btr', 5), E(160, A, 'tigr', 3), E(200, D, 'btr', 4),
+    RF(0.6, D, 0.3, 'Резерв из деревни'), RF(0.35, D, 0.3, 'Второй резерв'), RF(0.6, A, 0.35, 'Второй эшелон'), RF(0.35, A, 0.25, 'Третий эшелон')];   // оборона сразу с бронёй в опорном пункте
   return [E(60, 'h', 'btr', 5), E(75, 'r', 'btr', 5), E(190, 'h', 'bmp', 4), E(205, 'r', 'bmp', 4)];
 }
 // кампания: бронетехника в обычном бою — выходит из-за своих порядков, высаживает десант и поддерживает огнём с дистанции
@@ -5240,7 +5290,7 @@ function armThreat(v) { const en = teamC(enemyTeam(v.team)); return !!en && Math
 function campVehDest(v) {
   const C = v.campV; if (!C) return null;
   if (C.g && !C.dropped && v.pass.some((u) => u.squad === C.g) && armThreat(v)) return null;
-  if (C.catT && B.t < C.catT && C.catP) { const d0 = Math.hypot(v.pos.x - C.catP.x, v.pos.z - C.catP.z); return d0 > 140 ? C.catP.clone().lerp(v.pos, 120 / d0) : null; }   // контратака: подойти на 120 м и поддержать
+  if (C.catT && B.t < C.catT && C.catP) { const d0 = Math.hypot(v.pos.x - C.catP.x, v.pos.z - C.catP.z); const st = B.stPush ? 55 : 120; return d0 > st + 20 ? C.catP.clone().lerp(v.pos, st / d0) : null; }   // контратака: подойти на 120 м и поддержать
   if (v.hp < v.K.hp * 0.35 || v.sys.eng < 0.3) return C.home;
   const en = teamC(enemyTeam(v.team)); if (!en) return null;
   const dx = v.pos.x - en.x, dz = v.pos.z - en.z, d = Math.hypot(dx, dz) || 1;
@@ -6826,7 +6876,7 @@ function vehGunIcon(o, W, H, D) {
 
 /* ================= ход боя ================= */
 function clearBattle() {
-  woundsReset(); droneClear(); PL.holes = 3; B.ammoRun = null; B.ammoVeh = null; B.tow = null; if (towMesh) towMesh.visible = false; B.ammoT = 0; B.pows = 0; B.artAdj = null;
+  woundsReset(); droneClear(); PL.holes = 3; B.ammoRun = null; B.ammoVeh = null; B.stPush = null; B.stN = 0; B.stNK = null; B.stK = null; B.stT = null; B.stT0 = null; B.tow = null; if (towMesh) towMesh.visible = false; B.ammoT = 0; B.pows = 0; B.artAdj = null;
   mineClear(); B.sapOn = false; PL.mines = null;
   if (SS.dnStop) SS.dnStop();
   if (B.mBounds) { scene.remove(B.mBounds); B.mBounds = null; }
@@ -7263,7 +7313,7 @@ HOOK.update = function (dt, sdt) {
   updateFlare(dt);
   if (DRN.on || DRN.air.length || B.pvp) droneTick(dt);
   if (B.heavy && B.heavy.length) heavyTick(dt);
-  if ((B.lgT = (B.lgT || 0) - dt) <= 0) { B.lgT = 1; powTick(); ammoTick(); if (VEH.length) aiRepairTick(); }
+  if ((B.lgT = (B.lgT || 0) - dt) <= 0) { B.lgT = 1; stallTick(); powTick(); ammoTick(); if (VEH.length) aiRepairTick(); }
   for (let i = smokers.length - 1; i >= 0; i--) {
     const s = smokers[i]; s.t -= dt; s.acc += dt;
     if (s.t <= 0) { smokers.splice(i, 1); continue; }
