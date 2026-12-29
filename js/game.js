@@ -2049,8 +2049,33 @@ function updateLaserBeam() {
 let landDip = 0;
 const P = { x: 0, z: 0.6, yaw: 0, pitch: 0.01, stance: 0, eye: 1.62, moving: 0, bob: 0, jy: 0, vy: 0, runLock: false, lean: 0, leanV: 0 };
 function setLean(d) { P.lean = P.lean === d ? 0 : d; $('bLeanL').classList.toggle('on', P.lean === -1); $('bLeanR').classList.toggle('on', P.lean === 1); }
+// перелезание через мешки, заборчики, низкие стенки: кнопкой «Прыжок» или с разбега
+const VLT = { t: 0, on: false, hold: 0 };
+const vaultAhead = (run) => (HOOK.vault && P.jy <= 0 && P.stance < 2 && !P.vault && !HOOK.dead && !curRifle().mounted && !(HOOK.noJump && HOOK.noJump()) ? HOOK.vault(-Math.sin(P.yaw), -Math.cos(P.yaw), run) : null);
+function vaultGo(v) {
+  if (AIM.mode !== 'hip') setAim('hip');
+  if (P.stance) setStance(0);
+  P.vault = { t: 0, T: 0.5 + v.h * 0.3, x0: P.x, z0: P.z, x1: v.x, z1: v.z, h: v.h }; sfx('rustle', 0.45);
+}
+function vaultTick(dt, run) {
+  const v = P.vault;
+  if (v) {
+    if (HOOK.dead) { P.vault = null; P.jy = 0; const k = v.t > v.T / 2; P.x = k ? v.x1 : v.x0; P.z = k ? v.z1 : v.z0; return true; }
+    v.t += dt; const k = Math.min(1, v.t / v.T), e = k * k * (3 - 2 * k);
+    P.x = lerp(v.x0, v.x1, e); P.z = lerp(v.z0, v.z1, e); P.jy = Math.sin(Math.PI * Math.min(1, k * 1.02)) * v.h * 0.72; P.vy = 0;
+    if (k >= 1) { P.vault = null; P.jy = 0; landDip = 0.12; if (HOOK.land) HOOK.land(); }
+    return true;
+  }
+  if ((VLT.t -= dt) <= 0) {
+    VLT.t = run ? 0.06 : 0.2; const a = vaultAhead(run);
+    if (!!a !== VLT.on) { VLT.on = !!a; const b = $('bJump'); b.classList.toggle('on', VLT.on); b.querySelector('span').textContent = VLT.on ? 'ПЕРЕЛЕЗТЬ' : 'ПРЫЖОК'; }
+    if (a && run) { vaultGo(a); return true; }
+  }
+  return false;
+}
 function jump() {
-  if (HOOK.dead || P.jy > 0.01 || curRifle().mounted || (HOOK.noJump && HOOK.noJump())) return;
+  if (HOOK.dead || P.vault || P.jy > 0.01 || curRifle().mounted || (HOOK.noJump && HOOK.noJump())) return;
+  { const v = vaultAhead(); if (v) { vaultGo(v); return; } }
   if (P.stance) { setStance(P.stance); return; }   // сидя и лёжа кнопка поднимает на ноги
   if (AIM.mode !== 'hip') setAim('hip');
   P.vy = P.robot ? 9.6 : 6.9; P.jy = 0.001;
@@ -2795,17 +2820,21 @@ function updatePlayer(dt) {
   const l = Math.hypot(mx, my); if (l > 1) { mx /= l; my /= l; }
   const st = stOf();
   if (HOOK.dead) { mx = 0; my = 0; }
-  if (HOOK.vehInput && HOOK.vehInput(mx, my, dt, K)) { P.moving = lerp(P.moving, 0, Math.min(1, dt * 6)); P.sprint = false; return; }   // за рулём: джойстик — газ и руль
+  if (HOOK.vehInput && HOOK.vehInput(mx, my, dt, K)) { P.moving = lerp(P.moving, 0, Math.min(1, dt * 6)); P.sprint = false; if (P.vault) { P.vault = null; P.jy = 0; } return; }   // за рулём: джойстик — газ и руль
   const wantRun = (K.ShiftLeft || K.ShiftRight || P.runLock || (IS_TOUCH && input.my > 0.95)) && my > 0.5 && AIM.mode === 'hip' && P.stance === 0 && !((HOOK.limp || 0) >= 2);   // тяжело ранена нога — не бежать
   P.sprint = wantRun && Math.hypot(mx, my) > 0.3;
   const sp = (P.sprint ? (P.robot ? 9.5 : 7.4) : st.speed * (AIM.mode === 'hip' ? 1 : 0.45)) * (HOOK.speedMul || 1) * (1 - 0.17 * (HOOK.limp || 0));
-  const sy = Math.sin(P.yaw), cy = Math.cos(P.yaw);
-  P.x += (mx * cy - my * sy) * sp * dt;
-  P.z += (-mx * sy - my * cy) * sp * dt;
+  const sy = Math.sin(P.yaw), cy = Math.cos(P.yaw), vlt = vaultTick(dt, P.sprint);
+  if (vlt) P.sprint = true;   // оружие опущено, пока руки заняты
+  else {
+    P.x += (mx * cy - my * sy) * sp * dt;
+    P.z += (-mx * sy - my * cy) * sp * dt;
+  }
   if (HOOK.battle) { P.x = clamp(P.x, -700, 700); P.z = clamp(P.z, -2300, 560); } else { P.x = clamp(P.x, -160, 160); P.z = clamp(P.z, -320, 90); }
-  if (HOOK.chute) { P.vy = -5.5; P.jy = Math.max(0, P.jy - 5.5 * dt); if (P.jy <= 0) { landDip = 0.22; P.vy = 0; if (HOOK.land) HOOK.land(); } }
+  if (vlt) { /* высоту ведёт перелезание */ }
+  else if (HOOK.chute) { P.vy = -5.5; P.jy = Math.max(0, P.jy - 5.5 * dt); if (P.jy <= 0) { landDip = 0.22; P.vy = 0; if (HOOK.land) HOOK.land(); } }
   else if (P.jy > 0 || P.vy > 0) { P.vy -= (P.vy > 0 ? 24 : 38) * dt; P.jy += P.vy * dt; if (P.jy <= 0) { landDip = clamp(-P.vy * 0.022, 0.05, 0.24); SHAKE.a += 0.012; P.jy = 0; P.vy = 0; if (HOOK.land) HOOK.land(); } }
-  if (HOOK.move) HOOK.move();
+  if (HOOK.move && !P.vault) HOOK.move();
   P.moving = lerp(P.moving, Math.min(1, Math.hypot(mx, my)), dt * 6);
   P.eye = lerp(P.eye, st.eye, Math.min(1, dt * (st.eye < P.eye ? 16 : 9)));
   const pb = P.bob; P.bob += dt * Math.PI * (sp > 0.1 ? 1.05 + 0.235 * sp : 0) * P.moving;   // частота шага как у человека: шаг ~1,9, бег ~2,8 в секунду
