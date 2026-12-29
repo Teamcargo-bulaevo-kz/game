@@ -59,6 +59,7 @@ function launch(cfg) {
   const p = load(), L = levelOf(p.xp).L;
   if (!open(cfg.weapon, L)) cfg.weapon = 'ak';
   cfg.second = L >= RPG_LVL ? 'rpg' : null;
+  if (SS.opsOff) SS.opsOff();
   const wx = cfg.weather && cfg.weather !== S.weather ? cfg.weather : null;
   S.mplay = true; S.match = cfg; S.campaign = null; S.gmode = 'battle';
   if (wx) S.weather = wx;

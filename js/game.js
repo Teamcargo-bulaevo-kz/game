@@ -3688,7 +3688,7 @@ function applyUiPrefs() { document.body.classList.toggle('nolabels', S.labels ==
 applyUiPrefs();
 function applyMode() { signs.forEach((s) => { s.visible = S.mode === 'train' && !HOOK.battle; }); if (S.mode !== 'train') $('toast').classList.remove('show'); }
 // плитки режимов: каждая открывает свою панель; общие блоки (прицел, погода) переезжают в открытую панель
-const TILES = { adv: 'pAdv', match: 'pMatch', camp: 'pCamp', custom: 'pCustom', range: 'pRange', set: 'pSet' };
+const TILES = { ops: 'pOps', adv: 'pAdv', match: 'pMatch', camp: 'pCamp', custom: 'pCustom', range: 'pRange', set: 'pSet' };
 function curTile() { return TILES[S.mtile] ? S.mtile : 'adv'; }
 function showTile() {
   const t = curTile();
@@ -3697,7 +3697,7 @@ function showTile() {
   const slot = document.querySelector('.pslot[data-slot="' + t + '"]'), home = $('shared');
   [$('secScopes'), $('secWx')].forEach((e) => { if (e) (slot || home).appendChild(e); });
 }
-document.querySelectorAll('#mTiles .mtile').forEach((b) => b.addEventListener('click', () => { S.mtile = b.dataset.p; save(); renderMenu(); if (window.MATCHUI) window.MATCHUI.render(); $('menu').scrollTop = 0; }));
+document.querySelectorAll('#mTiles .mtile').forEach((b) => b.addEventListener('click', () => { S.mtile = b.dataset.p; save(); renderMenu(); if (window.MATCHUI) window.MATCHUI.render(); if (window.OPSUI) window.OPSUI.render(); $('menu').scrollTop = 0; }));
 function openMenu() {
   fireHeld = false;
   try { if (document.pointerLockElement) document.exitPointerLock(); } catch (e) { /* ignore */ }
@@ -3705,8 +3705,9 @@ function openMenu() {
   $('bStart').hidden = !(started && !(HOOK.battle && HOOK.over) && (S.gmode === 'battle') === !!HOOK.battle);
 }
 // запуск «своего боя» и полигона из их панелей (карта другая — перезагрузка)
+function opsOff() { S.ops = null; if (S.opsWx) { if (WEATHER[S.opsWx]) { S.weather = S.opsWx; applyConditions(); applyWeatherVisuals(); } S.opsWx = null; } }   // после спецоперации вернуть погоду игрока
 function launchMode(gm) {
-  S.mplay = false; S.campaign = null; S.gmode = gm; save();
+  S.mplay = false; S.campaign = null; S.gmode = gm; opsOff(); save();
   if (MAPM !== gm) { S.autostart = true; save(); location.reload(); return; }
   startGame(true);
 }
@@ -3813,7 +3814,7 @@ function renderScene(cam) {
   }
   if (POST.on) { renderer.setRenderTarget(null); renderer.render(POST.scene, POST.cam); }
 }
-window.SS = { PAD, held: () => fireHeld,
+window.SS = { opsOff, PAD, held: () => fireHeld,
   THREE, V3, scene, camera, terrainH, S, P, AIM, STANCE, HOOK, SHAKE, HM, LRF, COND, RIFLES, TUR, STATS, UNIT, BR,
   clamp, lerp, smooth, gauss, vnoise, windAt, stdElev, zeroAngle, mvNow, spawnBullet, killBullet, spawnPuff, spawnSpark, fxPuff, fxGlow,
   say,

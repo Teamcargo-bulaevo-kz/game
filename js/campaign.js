@@ -104,6 +104,7 @@ function launch(i) {
   if (!Number.isInteger(i) || i < 0 || i >= MISSIONS.length || i > p.done) return;
   const m = MISSIONS[i];
   const c = cst(); if (i === 0) { c.str = 1; c.vet = 0; c.pows = 0; c.vLost = 0; c.last = ''; setCst(c); }
+  S.ops = null; S.opsWx = null;
   Object.assign(S, m.cfg, { gmode: 'battle', side: 'h', campaign: i, autostart: true, map: m.cfg.map || 'field' });
   S.nH = Math.max(8, Math.round(m.cfg.nH * c.str));
   S.campVet = i === 0 ? 0 : Math.min(Math.round(S.nH * 0.4), c.vet);
