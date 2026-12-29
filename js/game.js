@@ -2701,6 +2701,12 @@ window.addEventListener('keydown', (e) => {
     if (k === 'Enter' && !e.repeat) { e.preventDefault(); fire(); } else if (k === 'KeyN') setVision(visNext()); else if (k === 'KeyM' || k === 'Escape') openMenu();
     return;
   }
+  // вертолёт: пробел/C — высота, Enter — «ОГОНЬ», остальные клавиши работают как обычно
+  if (HOOK.heliOn && HOOK.heliOn()) {
+    if (k === 'Space' || k === 'KeyC') { e.preventDefault(); return; }
+    if (k === 'Enter') { e.preventDefault(); if (!e.repeat) { fireHeld = true; fire(); } return; }
+    if (k === 'KeyT' && e.repeat) return;
+  }
   if (k === 'Space') { e.preventDefault(); if (!e.repeat) { fireHeld = true; fire(); } }
   else if (k === 'KeyQ') setAim('scope');
   else if (k === 'KeyE') jump();
@@ -2736,7 +2742,7 @@ window.addEventListener('keydown', (e) => {
   else if (k === 'KeyV' && HOOK.point) HOOK.point();
   else if (k === 'KeyY' && HOOK.designate) HOOK.designate();
 });
-window.addEventListener('keyup', (e) => { input.keys[e.code] = false; if (e.code === 'AltLeft') freeLook(false); if (e.code === 'Space') fireHeld = false; if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') BR.hold = false; });
+window.addEventListener('keyup', (e) => { input.keys[e.code] = false; if (e.code === 'AltLeft') freeLook(false); if (e.code === 'Space' || e.code === 'Enter') fireHeld = false; if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') BR.hold = false; });
 
 /* ---------------- обновление игрока, качание, отдача ---------------- */
 function updatePlayer(dt) {
@@ -3755,7 +3761,7 @@ function renderScene(cam) {
   }
   if (POST.on) { renderer.setRenderTarget(null); renderer.render(POST.scene, POST.cam); }
 }
-window.SS = { PAD,
+window.SS = { PAD, held: () => fireHeld,
   THREE, V3, scene, camera, terrainH, S, P, AIM, STANCE, HOOK, SHAKE, HM, LRF, COND, RIFLES, TUR, STATS, UNIT, BR,
   clamp, lerp, smooth, gauss, vnoise, windAt, stdElev, zeroAngle, mvNow, spawnBullet, killBullet, spawnPuff, spawnSpark, fxPuff, fxGlow,
   say,

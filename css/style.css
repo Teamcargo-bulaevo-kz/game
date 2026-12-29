@@ -511,3 +511,16 @@ body.drone #bScope,body.drone #bScopeL,body.drone #bBino,body.drone #bMode,body.
 #weapon .ammo{white-space:nowrap}
 @media (max-width:800px){body.drive #vehHud{left:45.5%;max-width:40vw}body.inveh:not(.drive) #vehHud{bottom:calc(66px + var(--sb))!important;max-width:44vw}}
 .rb{background:rgba(18,22,14,.3);color:rgba(240,246,230,.95)}
+
+/* вертолёт: высота — крупные стрелки справа, прицел лётчика рисуется на экране */
+body.heli .drArr{display:flex!important;position:fixed;width:50px!important;height:50px!important;right:calc(12px + var(--sr,0px))!important;left:auto!important;bottom:auto!important;z-index:35;background:rgba(30,60,80,.5)}
+body.heli #bDrUp{top:calc(34vh - 27px)!important}
+body.heli #bDrDn{top:calc(34vh + 29px)!important}
+body.heli #bBino,body.hpilot #bScope,body.hpilot #bScopeL,body.hpilot #bReload,body.hpilot #bMode,body.hpilot #bOptic,body.hpilot #weapon,body.hpilot #reticle,body.hpilot #cross{display:none!important}
+body.heli #vehHud,body.heli:not(.drive) #vehHud{flex-direction:column!important;gap:2px;bottom:calc(8px + var(--sb))!important;padding:3px 10px}
+body.heli #vehHud span,body.heli:not(.drive) #vehHud span{display:inline!important}
+body.heli #vehHud i{width:120px!important}
+body.heli:not(.hpilot) #vehHud{bottom:calc(52px + var(--sb))!important}
+body.heli.hpilot #bSeat{left:calc(85.9vw - 20px)!important;top:calc(46vh - 20px)!important}
+body.heli:not(.hpilot) #bSeat{left:calc(88vw - 20px)!important;top:calc(30vh - 20px)!important}
+@media (max-width:800px){body.heli:not(.hpilot) #vehHud{bottom:calc(68px + var(--sb))!important}}
