@@ -498,3 +498,10 @@ body.drone #bJump,body.drone #bCrouch,body.drone #bProne,body.drone #bLeanL,body
 #artPick button{font:700 11px system-ui,sans-serif;color:#fff;background:#3b4a32;border:1px solid #6f8a5d;border-radius:7px;padding:7px 10px}
 body.drive #bTow{left:auto!important;top:auto!important;right:calc(246px + var(--sr))!important;bottom:calc(26px + var(--sb))!important}
 body.drone #weapon,body.drone #bMed,body.drone #bUse{display:none!important}
+/* дрон: маленькие стрелки высоты справа, над кнопкой огня */
+.drArr{display:none!important}
+body.drone .drArr{display:flex!important;position:fixed;width:40px!important;height:40px!important;right:calc(150px + var(--sr,0px))!important;left:auto!important;z-index:35}
+body.drone #bDrUp{top:calc(30vh - 20px)!important;bottom:auto!important}
+body.drone #bDrDn{top:calc(30vh + 26px)!important;bottom:auto!important}
+.drArr span{font-size:7px!important}
+body.drone #bScope,body.drone #bScopeL,body.drone #bBino,body.drone #bMode,body.drone #bLook{display:none!important}

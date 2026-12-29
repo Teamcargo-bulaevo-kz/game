@@ -2612,6 +2612,9 @@ tapButton($('bAtgm'), () => { if (HOOK.vehAtgmBtn) HOOK.vehAtgmBtn(); });
 tapButton($('bMine'), () => { if (HOOK.mineBtn) HOOK.mineBtn(); });
 tapButton($('bDig'), () => { if (HOOK.dig) HOOK.dig(); });
 tapButton($('bAmmo'), () => { if (HOOK.ammoReq) HOOK.ammoReq(); });
+for (const [id, v] of [['bDrUp', 1], ['bDrDn', -1]]) { const e = $(id); if (!e) continue;   // дрон: держать — набор/снижение
+  const on = (ev) => { ev.preventDefault(); ev.stopPropagation(); if (HOOK.droneVZ) HOOK.droneVZ(v); }, off = (ev) => { if (ev) ev.preventDefault(); if (HOOK.droneVZ) HOOK.droneVZ(0); };
+  e.addEventListener('pointerdown', on); e.addEventListener('pointerup', off); e.addEventListener('pointercancel', off); e.addEventListener('pointerleave', off); }
 tapButton($('bDrone'), () => { if (HOOK.droneBtn) HOOK.droneBtn('rec'); });
 tapButton($('bFpv'), () => { if (HOOK.droneBtn) HOOK.droneBtn('fpv'); });
 tapButton($('bTroops'), () => { if (HOOK.vehTroops) HOOK.vehTroops(); });
