@@ -1532,16 +1532,17 @@ function buildIron(look) {
     for (const sx of [-1, 1]) { const l = box(0.012, 0.012, 0.3, 0x2a2c2d, sx * 0.05, Y - 0.17, -0.3); l.rotation.x = 0.9; l.rotation.z = sx * 0.2; }
     g.userData.muzzle = new V3(0, Y + 0.02, -0.75); g.userData.sight = { y: Y - 0.04, rail: new V3(-0.075, Y, -0.02), side: true };
   } else if (look === 'ags') {
-    // АГС-17: короб, ствол с рёбрами, барабан-магазин справа, рукоятки-сошки сзади, прицел слева
-    const DK = 0x2c2f2c, OL = 0x47513a, Y = -0.06;
-    box(0.14, 0.12, 0.42, DK, 0, Y, -0.12);
-    cyl(0.03, 0.03, 0.5, 0x1d1e1f, 0, Y + 0.01, -0.55); for (let i = 0; i < 5; i++) cyl(0.04, 0.04, 0.02, 0x1d1e1f, 0, Y + 0.01, -0.38 - i * 0.05);
-    const dr = cyl(0.13, 0.13, 0.08, OL, 0.13, Y - 0.04, -0.1); dr.rotation.z = Math.PI / 2;
+    // АГС-17 со станка, вид из-за спины наводчика: две рукоятки у рук, короб уходит вперёд и вниз, барабан справа, прицел слева
+    const DK = 0x2c2f2c, OL = 0x47513a, Y = -0.17;
+    box(0.085, 0.075, 0.36, DK, 0, Y, -0.3);
+    box(0.06, 0.02, 0.3, 0x232523, 0, Y + 0.047, -0.3);
+    cyl(0.017, 0.017, 0.34, 0x1d1e1f, 0, Y + 0.005, -0.64); for (let i = 0; i < 5; i++) cyl(0.024, 0.024, 0.012, 0x1d1e1f, 0, Y + 0.005, -0.5 - i * 0.035);
+    const dr = cyl(0.07, 0.07, 0.05, OL, 0.075, Y - 0.02, -0.28); dr.rotation.z = Math.PI / 2;
     g.userData.mag = grp(0, 0, 0, [dr]);
-    for (const sx of [-1, 1]) { box(0.015, 0.1, 0.015, DK, sx * 0.07, Y - 0.02, 0.12); cyl(0.016, 0.016, 0.08, 0x1a1a1a, sx * 0.07, Y - 0.07, 0.16).rotation.z = Math.PI / 2; }
-    box(0.05, 0.08, 0.12, 0x23262a, -0.11, Y + 0.08, -0.06); cyl(0.022, 0.022, 0.03, 0x111111, -0.11, Y + 0.09, 0.0);
-    for (const sx of [-1, 1]) { const l = box(0.02, 0.02, 0.5, OL, sx * 0.12, Y - 0.2, -0.25); l.rotation.x = 0.6; l.rotation.y = sx * 0.3; }
-    g.userData.muzzle = new V3(0, Y + 0.01, -0.8); g.userData.sight = { y: Y + 0.1, rail: new V3(-0.11, Y + 0.08, -0.06), side: true };
+    box(0.13, 0.014, 0.014, DK, 0, Y + 0.0, -0.1);
+    for (const sx of [-1, 1]) { box(0.012, 0.05, 0.012, DK, sx * 0.06, Y + 0.02, -0.1); cyl(0.013, 0.013, 0.05, 0x1a1a1a, sx * 0.06, Y + 0.05, -0.1).rotation.x = Math.PI / 2; }
+    box(0.03, 0.045, 0.08, 0x23262a, -0.06, Y + 0.07, -0.2); cyl(0.012, 0.012, 0.02, 0x111111, -0.06, Y + 0.075, -0.155);
+    g.userData.muzzle = new V3(0, Y + 0.005, -0.82); g.userData.sight = { y: Y + 0.075, rail: new V3(-0.06, Y + 0.07, -0.2), side: true };
   } else if (look === 'rpg') {
     // РПГ-7В: труба с деревянной теплозащитой, раструб, две рукояти, ПГО-7, выстрел ПГ-7 в стволе
     const OL = 0x4b5636, Y = -0.07;
@@ -1624,7 +1625,7 @@ const ARMS_AT = {
   m4:  { r: [0, -0.155, -0.127], rt: -0.27, gr: 0.019, l: [0, -0.064, -0.52], lr: 0.03 },
   rpg: { r: [0, -0.142, -0.028], rt: -0.28, gr: 0.018, l: [0, -0.07, -0.42], lr: 0.025 },
   ptrk: { r: [0, -0.16, -0.05], rt: -0.28, gr: 0.018, l: [0, -0.16, -0.36], lr: 0.025 },
-  ags: { r: [0.07, -0.1, 0.16], rt: -0.1, gr: 0.02, l: [-0.07, -0.1, 0.16], lr: 0.02 },
+  ags: { r: [0.06, -0.12, -0.1], rt: -0.1, gr: 0.015, l: [-0.06, -0.12, -0.1], lr: 0.015 },
   svd:   { r: [0, -0.157, -0.134], rt: -0.27, gr: 0.02, l: [0, -0.072, -0.62], lr: 0.03 },
   vss:   { r: [0, -0.157, -0.134], rt: -0.27, gr: 0.02, l: [0, -0.072, -0.55], lr: 0.03 },
   sv98:  { r: [0, -0.158, -0.14], rt: -0.3, gr: 0.02, l: [0, -0.075, -0.52], lr: 0.032 },
@@ -1634,7 +1635,7 @@ const ARMS_AT = {
   m107:  { r: [0, -0.17, -0.137], rt: -0.27, gr: 0.02, l: [0, -0.07, -0.47], lr: 0.04 },
   ksvk:  { r: [0, -0.157, -0.134], rt: -0.27, gr: 0.02, l: [0, -0.085, -0.4], lr: 0.04 },
 };
-const HIP_P = new V3(0.07, -0.035, -0.27), HIP_S = new V3(0.13, -0.112, -0.13), HIP_I = new V3(0.125, -0.09, -0.08), HIP_R = new V3(0.17, -0.03, 0.05), ADS = new V3(0, 0, -0.1);
+const HIP_A = new V3(0.0, -0.03, -0.24), HIP_P = new V3(0.07, -0.035, -0.27), HIP_S = new V3(0.13, -0.112, -0.13), HIP_I = new V3(0.125, -0.09, -0.08), HIP_R = new V3(0.17, -0.03, 0.05), ADS = new V3(0, 0, -0.1);
 const VMROT = { y: 0.035, z: -0.07, x: 0.02 };   // оружие у бедра почти параллельно линии взгляда
 // оптика на оружии: 3D-модели коллиматора, голографа, ACOG, оптики 2–6×, ПСО; axis — высота оптической оси над основанием
 const LENS = new THREE.MeshBasicMaterial({ color: 0x9fb0a0, transparent: true, opacity: 0.1, depthWrite: false, side: THREE.DoubleSide });
@@ -2614,6 +2615,7 @@ tapButton($('bAmmo'), () => { if (HOOK.ammoReq) HOOK.ammoReq(); });
 tapButton($('bDrone'), () => { if (HOOK.droneBtn) HOOK.droneBtn('rec'); });
 tapButton($('bFpv'), () => { if (HOOK.droneBtn) HOOK.droneBtn('fpv'); });
 tapButton($('bTroops'), () => { if (HOOK.vehTroops) HOOK.vehTroops(); });
+tapButton($('bTow'), () => { if (HOOK.towBtn) HOOK.towBtn(); });
 tapButton($('bFob'), () => { if (HOOK.buildFob) HOOK.buildFob(); });
 (function () { const el = $('bLook'); if (!el) return; el.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); freeLook(true); });
   ['pointerup', 'pointercancel'].forEach((ev) => el.addEventListener(ev, () => freeLook(false))); })();
@@ -2968,7 +2970,7 @@ function applyCamera(dt) {
   if (sc.iron && (AIM.mode === 'scope' || AIM.blend > 0.01)) fov = lerp(S.fov || 65, sc.fov, AIM.blend);
   if (Math.abs(camera.fov - fov) > 1e-4) { camera.fov = fov; camera.updateProjectionMatrix(); }
   // ===== оружие в руках: позиция, инерция, ходьба, бег, стойки, перезарядка, затвор, смена оружия, действия =====
-  const hip = rf.type === 'rocket' && !rf.gl ? HIP_R : rf.type === 'sniper' ? HIP_S : rf.look === 'pya' ? HIP_P : HIP_I;
+  const hip = rf.type === 'rocket' && !rf.gl ? HIP_R : rf.type === 'sniper' ? HIP_S : rf.look === 'pya' ? HIP_P : rf.look === 'ags' ? HIP_A : HIP_I;
   const k = AIM.blend, U = (rifleHolder.children[0] || {}).userData || {}, vr = (rf.type === 'auto' && !rf.mounted ? 1 : 0.35) * (1 - k);
   VM.spr += ((P.sprint ? 1 : 0) - VM.spr) * Math.min(1, dt * 7);
   const prone = P.stance === 2, crawl = prone ? P.moving : 0;

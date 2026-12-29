@@ -496,3 +496,5 @@ body.drone #bJump,body.drone #bCrouch,body.drone #bProne,body.drone #bLeanL,body
 #artPick>div{width:100%;text-align:center}
 #artPick b{color:#9be27a}
 #artPick button{font:700 11px system-ui,sans-serif;color:#fff;background:#3b4a32;border:1px solid #6f8a5d;border-radius:7px;padding:7px 10px}
+body.drive #bTow{left:auto!important;top:auto!important;right:calc(246px + var(--sr))!important;bottom:calc(26px + var(--sb))!important}
+body.drone #weapon,body.drone #bMed,body.drone #bUse{display:none!important}
