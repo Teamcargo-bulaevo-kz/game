@@ -516,10 +516,9 @@ function unitSolidPush(p, r) {
 function segBox(bx, p0, p1) {
   const ox = p0.x - bx.c.x, oz = p0.z - bx.c.z, oy = p0.y - bx.c.y;
   const dx = p1.x - p0.x, dy = p1.y - p0.y, dz = p1.z - p0.z;
-  const S_ = [ox * bx.u.x + oz * bx.u.z, oy, ox * bx.n.x + oz * bx.n.z], E_ = [dx * bx.u.x + dz * bx.u.z, dy, dx * bx.n.x + dz * bx.n.z];
   let t0 = 0, t1 = 1;
-  for (let i = 0; i < 3; i++) {
-    const s = S_[i], e = E_[i];
+  for (let i = 0; i < 3; i++) {   // без временных массивов: функция вызывается тысячи раз за кадр
+    const s = i === 0 ? ox * bx.u.x + oz * bx.u.z : i === 1 ? oy : ox * bx.n.x + oz * bx.n.z, e = i === 0 ? dx * bx.u.x + dz * bx.u.z : i === 1 ? dy : dx * bx.n.x + dz * bx.n.z;
     if (Math.abs(e) < 1e-9) { if (s < bx.mn[i] || s > bx.mx[i]) return null; continue; }
     let a = (bx.mn[i] - s) / e, b = (bx.mx[i] - s) / e;
     if (a > b) { const t = a; a = b; b = t; }
@@ -533,6 +532,7 @@ function nearBox(bx, p0, p1, r) { return !((p0.z - bx.c.z > r && p1.z - bx.c.z >
 const SG = { cell: 16, map: new Map(), sig: -1, dirty: true, q: 0 };
 function sgBuild() {
   SG.map.clear(); SG.sig = covers.length * 100003 + parapets.length; SG.dirty = false;
+  for (const pp of parapets) pp._par = true;
   for (const bx of parapets.concat(covers)) {
     const r = Math.hypot(Math.max(-bx.mn[0], bx.mx[0]), Math.max(-bx.mn[2], bx.mx[2])) + 4.5;
     for (let i = Math.floor((bx.c.x - r) / SG.cell); i <= Math.floor((bx.c.x + r) / SG.cell); i++) for (let j = Math.floor((bx.c.z - r) / SG.cell); j <= Math.floor((bx.c.z + r) / SG.cell); j++) { const k = i * 100003 + j; let a = SG.map.get(k); if (!a) SG.map.set(k, a = []); a.push(bx); }
@@ -579,12 +579,18 @@ function smokeBetween(a, b) {
 function los(a, b, s1, s2) {
   const L = a.distanceTo(b);
   const x0 = Math.min(a.x, b.x) - 8, x1 = Math.max(a.x, b.x) + 8, z0 = Math.min(a.z, b.z) - 8, z1 = Math.max(a.z, b.z) + 8;
-  for (const pp of parapets) { if (pp.c.x < x0 || pp.c.x > x1 || pp.c.z < z0 || pp.c.z > z1) continue; const t = segBox(pp, a, b); if (t != null && t * L > 1.2 && (1 - t) * L > 1.2) return false; }
-  for (const cv of covers) { if (cv.c.x < x0 || cv.c.x > x1 || cv.c.z < z0 || cv.c.z > z1) continue; const t = segBox(cv, a, b); if (t != null && t * L > 1.2 && (1 - t) * L > 1.5) return false; }
+  // рельеф — первым: дешевле всего и чаще всего закрывает
+  const n = Math.min(14, 3 + Math.floor(L / 60));
+  for (let i = 1; i < n; i++) { const f = i / n; if (lerp(a.y, b.y, f) < terrainH(lerp(a.x, b.x, f), lerp(a.z, b.z, f)) + 0.2) return false; }
+  if (SG.dirty || SG.sig !== covers.length * 100003 + parapets.length) sgBuild();
+  { const q = ++SG.q, dx = b.x - a.x, dz = b.z - a.z, m = Math.max(1, Math.ceil(Math.hypot(dx, dz) / (SG.cell * 0.5))); let lk = null;
+    for (let i = 0; i <= m; i++) {
+      const k = Math.floor((a.x + dx * i / m) / SG.cell) * 100003 + Math.floor((a.z + dz * i / m) / SG.cell); if (k === lk) continue; lk = k;
+      const arr = SG.map.get(k); if (!arr) continue;
+      for (const bx of arr) { if (bx._q === q) continue; bx._q = q; const t = segBox(bx, a, b); if (t != null && t * L > 1.2 && (1 - t) * L > (bx._par ? 1.2 : 1.5)) return false; }
+    } }
   { const ot = SS.obstHit(a, b); if (ot != null && ot * L > 1.2 && (1 - ot) * L > 1.2) return false; }
   for (const v of VEH) { if (v === s1 || v === s2 || v.pos.x < x0 || v.pos.x > x1 || v.pos.z < z0 || v.pos.z > z1) continue; const t = segBox(v.boxes[0], a, b); if (t != null && t * L > 1.2 && (1 - t) * L > 1.5) return false; }
-  const n = Math.min(14, 3 + Math.floor(L / 60));
-  for (let i = 1; i < n; i++) { const f = i / n; const x = lerp(a.x, b.x, f), y = lerp(a.y, b.y, f), z = lerp(a.z, b.z, f); if (y < terrainH(x, z) + 0.2) return false; }
   return true;
 }
 function coveredFrom(pos, blast) {
@@ -5915,7 +5921,8 @@ function renderUnits(dt) {
       const bot = isBot(u), ht = bot ? (u.crawl ? 0.5 : 1.25) : u.down ? 0.25 : u.crouch > 0.5 ? 0.65 : 1.0;
       SS.emit(SS.PSY.dot, u.pos.x, u.pos.y + ht, u.pos.z, 0, 0, 0, bot ? 1.1 : 0.9, bot ? 1.1 : 0.9, 0.09, bot ? 0x4a4f56 : u.man && u.team === 'r' ? 0x3a3c40 : 0x30361f, 0.95, 0, 0, 1.6);
     } }
-  for (const k in PT) { const p = PT[k]; p.mesh.count = p.n; p.mesh.instanceMatrix.needsUpdate = true; p.mesh.instanceColor.needsUpdate = true; }
+  // в видеопамять — только занятая часть буфера, пустые детали не трогаем
+  for (const k in PT) { const p = PT[k], im = p.mesh.instanceMatrix, ic = p.mesh.instanceColor; p.mesh.count = p.n; p.mesh.visible = p.n > 0; if (!p.n) continue; im.updateRange.count = p.n * 16; ic.updateRange.count = p.n * 3; im.needsUpdate = true; ic.needsUpdate = true; }
 }
 HOOK.onVision = function (m) {
   const hot = m === 'thermal';
@@ -6904,6 +6911,8 @@ function vehSetupBattle(p, yaw) {
 }
 // «Наступление»: у каждой стороны БТР-80 с экипажем и мотострелками; «Тигр» — свободный у своих, с экипажем у противника
 const VSLOT = ['btr', 'tigr', 'bmp'];
+// модели техники собираются при загрузке боя, а не в тот миг, когда машина выезжает на поле
+function vehWarm() { for (const t of ['h', 'r']) for (const k in VK) { if (k === 'heli' && !ADVM() && t !== B.side) continue; vehGeo(k, t); } }
 function vehSetupAdv() { vehClear(); for (const t of ['h', 'r']) { vehSpawn('btr', t, true, 0); vehSpawn('tigr', t, t !== B.side, 1); vehSpawn('bmp', t, true, 2); } heliPlaceAdv(); }
 /* ================= вертолёт ================= */
 // Управление рассчитано на телефон: джойстик вперёд/назад — скорость, вбок — разворот с креном, стрелки (Пробел/C) — высота.
@@ -7333,7 +7342,7 @@ function clearBattle() {
   if (B.mBounds) { scene.remove(B.mBounds); B.mBounds = null; }
   if (B.match && B.match.rally) killRally(null);
   if (B.match && B.match.fob) killFob(null);
-  clearBuilt(); PL.bags = null; vehClear(); vehHudSync(false); ['vrh0', 'vrh1', 'vrr0', 'vrr1'].forEach((k) => { B[k] = null; });
+  clearBuilt(); PL.bags = null; vehWarm(); vehClear(); vehHudSync(false); ['vrh0', 'vrh1', 'vrr0', 'vrr1'].forEach((k) => { B[k] = null; });
   B.match = null; B.skill = null; B.mspots = null; document.body.classList.remove('match', 'adv'); if (MUI.dep) MUI.dep.hidden = true; if (MUI.give) MUI.give.hidden = true; if (MUI.sqr) MUI.sqr.hidden = true; { const e = $('bRally'); if (e) e.hidden = true; } { const e = $('bFob'); if (e) e.hidden = true; }
   ['kfeed', 'mpop', 'mdead', 'mboard', 'mcount', 'medge', 'bStrike'].forEach((id) => { const e = $(id); if (e) e.hidden = true; });
   units.forEach((u) => { if (u.laser) { scene.remove(u.laser.l); scene.remove(u.laser.dot); } if (u.chute) scene.remove(u.chute.mesh); });
