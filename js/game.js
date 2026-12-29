@@ -2050,8 +2050,9 @@ let landDip = 0;
 const P = { x: 0, z: 0.6, yaw: 0, pitch: 0.01, stance: 0, eye: 1.62, moving: 0, bob: 0, jy: 0, vy: 0, runLock: false, lean: 0, leanV: 0 };
 function setLean(d) { P.lean = P.lean === d ? 0 : d; $('bLeanL').classList.toggle('on', P.lean === -1); $('bLeanR').classList.toggle('on', P.lean === 1); }
 function jump() {
-  if (HOOK.dead || P.jy > 0.01 || P.stance === 2 || AIM.mode !== 'hip' || curRifle().mounted || (HOOK.noJump && HOOK.noJump())) return;
-  if (P.stance === 1) { setStance(1); return; }
+  if (HOOK.dead || P.jy > 0.01 || curRifle().mounted || (HOOK.noJump && HOOK.noJump())) return;
+  if (P.stance) { setStance(P.stance); return; }   // сидя и лёжа кнопка поднимает на ноги
+  if (AIM.mode !== 'hip') setAim('hip');
   P.vy = P.robot ? 9.6 : 6.9; P.jy = 0.001;
 }
 const STANCE = [

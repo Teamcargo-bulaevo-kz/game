@@ -381,7 +381,11 @@ body.match #obj b{font-weight:700}
 .mlv.done .n{color:var(--amber)}
 .mlv.lock{opacity:.42}
 #secMatch .chip.lock{opacity:.42}
-.endbox{max-height:calc(100vh - 20px);overflow-y:auto}
+.endbox{max-height:calc(100vh - 20px);overflow:hidden}
+.endbox>#endP{flex:0 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
+.endbox>:not(#endP){flex:none}
+@media (max-height:480px){.endbox{max-width:690px;padding:12px 18px;gap:7px}.endbox h2{font-size:22px;margin:0}.endbox p{font-size:12.5px;line-height:1.5}.endbox .go{font-size:14px;padding:9px 13px;letter-spacing:.04em}.endbox .sbtn{padding:8px 11px;font-size:12px}}
+#endTake{order:-1}
 body.match .endbox{max-width:680px;padding:12px 18px;gap:6px}
 body.match .endbox h2{font-size:24px;margin:0}
 .mres{display:grid;grid-template-columns:1fr 1fr;gap:4px 16px;font-size:12px;line-height:1.45}
