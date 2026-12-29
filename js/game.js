@@ -1127,7 +1127,7 @@ function applyWeatherVisuals() {
   clouds.forEach((c, i) => { c.visible = i / clouds.length < w.clouds + 0.05; c.material.color.setHex(w.cc || (w.rain ? 0x8a9097 : w.clouds > 0.9 ? 0xc5c9cc : 0xffffff)); c.material.opacity = w.clouds > 0.9 ? 0.95 : 0.8; });
   rain.l.visible = !!w.rain;
   renderer.setClearColor(w.hor);
-  if (typeof VIS !== 'undefined') setVision(VIS.mode);
+  if (typeof VIS !== 'undefined') { VIS.hemi0 = null; setVision(VIS.mode); }
 }
 
 /* ---------------- смена дня и ночи в бою ----------------
@@ -1177,9 +1177,11 @@ const VIS = { mode: 'off' };
 function setVision(m) {
   VIS.mode = m; HOOK.vision = m;
   const w = WEATHER[S.weather] || {};
-  const f = m === 'nvg' ? (w.dark ? 'brightness(6) contrast(1.2) grayscale(1) sepia(1) hue-rotate(58deg) saturate(3.2)' : 'brightness(3.4) contrast(1.15) grayscale(1) sepia(1) hue-rotate(58deg) saturate(3.2)') : m === 'thermal' ? 'grayscale(1) brightness(1.5) contrast(1.9)' : '';   // дневная цветокоррекция теперь в шейдерах — CSS-фильтр не нужен (он дорог на телефоне)
+  const f = m === 'nvg' ? (w.dark ? 'brightness(4.4) contrast(1.2) grayscale(1) sepia(1) hue-rotate(58deg) saturate(3.2)' : 'brightness(3.4) contrast(1.15) grayscale(1) sepia(1) hue-rotate(58deg) saturate(3.2)') : m === 'thermal' ? 'grayscale(1) brightness(1.5) contrast(1.9)' : '';   // дневная цветокоррекция теперь в шейдерах — CSS-фильтр не нужен (он дорог на телефоне)
   $('gl').style.filter = f;
-  if (m === 'thermal') { if (VIS.hemi0 == null) VIS.hemi0 = hemi.intensity; hemi.intensity = Math.max(VIS.hemi0, 0.7); }
+  // приборы видят больше глаза: поднимаем рассеянный свет сцены, иначе в кромешной тьме фильтру нечего усиливать
+  const lift = m === 'thermal' ? 0.7 : m === 'nvg' && w.night ? 0.2 : 0;
+  if (lift) { if (VIS.hemi0 == null) VIS.hemi0 = hemi.intensity; hemi.intensity = Math.max(VIS.hemi0, lift); }
   else if (VIS.hemi0 != null) { hemi.intensity = VIS.hemi0; VIS.hemi0 = null; }
   const b = $('bVision'); if (b) { b.classList.toggle('on', m !== 'off'); b.querySelector('span').textContent = m === 'nvg' ? 'ПНВ' : m === 'thermal' ? 'ТЕПЛО' : 'ОПТИКА'; }
   if (HOOK.onVision) HOOK.onVision(m);

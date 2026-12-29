@@ -238,7 +238,19 @@ const ROCKSP = { h: [], r: [] };   // места за валунами
 if (BATTLE_MAP) (function buildCovers() {
   let seed = 11;
   const R = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
-  const rockM = new THREE.MeshLambertMaterial({ color: 0x86827a });
+  // валун: колотая неровная глыба, снизу темнее (земля, тень), сверху лишайник, крап и трещины — текстурой
+  const rockTex = (function () { const c = document.createElement('canvas'); c.width = c.height = 128; const x = c.getContext('2d'); x.fillStyle = '#cfcfcf'; x.fillRect(0, 0, 128, 128);
+    for (let i = 0; i < 90; i++) { const v = 120 + Math.random() * 130 | 0; x.fillStyle = 'rgba(' + v + ',' + v + ',' + (v - 6) + ',.16)'; x.beginPath(); x.ellipse(Math.random() * 128, Math.random() * 128, 4 + Math.random() * 16, 3 + Math.random() * 9, Math.random() * 3, 0, 7); x.fill(); }
+    for (let i = 0; i < 900; i++) { const v = Math.random() < 0.6 ? 70 : 240; x.fillStyle = 'rgba(' + v + ',' + v + ',' + v + ',.28)'; x.fillRect(Math.random() * 128, Math.random() * 128, 1 + Math.random() * 1.6, 1 + Math.random() * 1.6); }
+    x.strokeStyle = 'rgba(40,38,34,.5)'; for (let i = 0; i < 6; i++) { x.lineWidth = 0.6 + Math.random(); let a = Math.random() * 128, b = Math.random() * 128; x.beginPath(); x.moveTo(a, b); for (let j = 0; j < 6; j++) { a += (Math.random() - 0.5) * 34; b += (Math.random() - 0.3) * 22; x.lineTo(a, b); } x.stroke(); }
+    const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4; return t; })();
+  const rockGeo = (function () { const g = new THREE.IcosahedronGeometry(1, 1), a = g.attributes.position.array, n = a.length / 3, cl = new Float32Array(n * 3), uv = g.attributes.uv.array;
+    const hs = (x, y, z) => { const q = Math.sin(Math.round(x * 40) * 12.99 + Math.round(y * 40) * 78.23 + Math.round(z * 40) * 37.72) * 43758.5453; return q - Math.floor(q); };
+    for (let i = 0; i < n; i++) { const x = a[i * 3], y = a[i * 3 + 1], z = a[i * 3 + 2], k = 0.8 + hs(x, y, z) * 0.24; a[i * 3] = x * k; a[i * 3 + 1] = y * k * (y > 0.6 ? 0.9 : 1); a[i * 3 + 2] = z * k;
+      const lo = clamp((y + 0.55) / 0.8, 0, 1), m = clamp((y - 0.35) * 1.6, 0, 1) * (0.35 + hs(z, x, y) * 0.65) * 0.5, sh = (0.5 + 0.5 * lo) * (0.9 + hs(y, z, x) * 0.2);
+      cl[i * 3] = sh * lerp(1, 0.72, m); cl[i * 3 + 1] = sh * lerp(0.98, 0.86, m); cl[i * 3 + 2] = sh * lerp(0.94, 0.5, m); uv[i * 2] *= 3; uv[i * 2 + 1] *= 2; }
+    g.setAttribute('color', new THREE.BufferAttribute(cl, 3)); g.computeVertexNormals(); return g; })();
+  const rockM = new THREE.MeshLambertMaterial({ color: 0x86827a, map: rockTex, vertexColors: true });
   const wreckGeo = merge([
     BX(2.5, 1.0, 6.2, 0, 0.75, 0, 0x4d3f31), BX(2.3, 0.5, 4.2, 0, 1.45, 0.4, 0x3e332a), BX(1.3, 0.5, 1.6, 0, 1.95, -0.2, 0x36302a),
     CY(0.07, 0.07, 1.8, 0, 2.0, -1.6, 0x2a2622, Math.PI / 2 + 0.25), BX(2.6, 0.12, 6.3, 0, 0.27, 0, 0x2b2621),
@@ -255,7 +267,7 @@ if (BATTLE_MAP) (function buildCovers() {
     if (covers.some((c) => Math.hypot(c.c.x - x, c.c.z - z) < 30)) continue;
     const t = R(), yaw = (R() - 0.5) * 1.2;
     let mesh, hx, hz, h;
-    if (t < 0.35) { const sx = 1.2 + R() * 1.6, sy = 0.9 + R() * 0.8, sz = 1.0 + R() * 1.2; mesh = new THREE.Mesh(new THREE.IcosahedronGeometry(1, 0), rockM); mesh.scale.set(sx, sy, sz); mesh.rotation.set(R(), R() * 3, R() * 0.4); hx = sx * 0.85; hz = sz * 0.85; h = sy * 0.95; }
+    if (t < 0.35) { const sx = 1.2 + R() * 1.6, sy = 0.9 + R() * 0.8, sz = 1.0 + R() * 1.2; mesh = new THREE.Mesh(rockGeo, rockM); mesh.scale.set(sx, sy, sz); mesh.rotation.set(R(), R() * 3, R() * 0.4); hx = sx * 0.85; hz = sz * 0.85; h = sy * 0.95; }
     else if (t < 0.52) { mesh = new THREE.Mesh(wreckGeo, lamV); hx = 1.3; hz = 3.1; h = 2.1; }
     else if (t < 0.68) { mesh = new THREE.Mesh(blockGeo, lamV); hx = 1.3; hz = 1.3; h = 0.95; }
     else if (t < 0.86) { mesh = new THREE.Mesh(hayGeo, lamV); hx = 1.4; hz = 0.8; h = 1.5; }
@@ -273,7 +285,7 @@ if (BATTLE_MAP) (function buildCovers() {
     covers.push(cv);
   }
   // каменные россыпи и валуны — укрытие, пуля не пробивает
-  { const geo = new THREE.IcosahedronGeometry(1, 0), N = 260; const mat = new THREE.MeshLambertMaterial({ color: 0xffffff });
+  { const geo = rockGeo, N = 260; const mat = new THREE.MeshLambertMaterial({ color: 0xffffff, map: rockTex, vertexColors: true });
     const im = new THREE.InstancedMesh(geo, mat, N); im.frustumCulled = false; let k = 0; const col = new THREE.Color(), dm = new THREE.Object3D();
     const put = (x, z, s) => { if (k >= N) return; const gy = terrainH(x, z); if (gy < -0.6) return; const sx = s * (0.8 + R() * 0.6), sy = s * (0.55 + R() * 0.4), sz = s * (0.8 + R() * 0.6);
       dm.position.set(x, gy + sy * 0.35, z); dm.rotation.set(R() * 0.5, R() * TAU, R() * 0.5); dm.scale.set(sx, sy, sz); dm.updateMatrix(); im.setMatrixAt(k, dm.matrix);
@@ -1546,7 +1558,7 @@ function bulletHitsUnit(b, u, h) {
   if (!isBot(u) && !u.alive) { SS.spawnPuff(h.pt, 0x6b0d0d, 0.3, 0.5, 1, 0.1, 0.03); if (b.player || b.aimDown || Math.random() < 0.3) killDowned(u, 'finish', b.player ? 'player' : ''); else u.downT -= 3; return; }
   if (!isBot(u)) {
     SS.spawnPuff(h.pt, 0x6b0d0d, 0.3, 0.5, 1, 0.1, 0.03);
-    u.hitBy = b.owner ? [Math.round(b.owner.pos.distanceTo(u.pos)), b.owner.cls, h.zone] : null;
+    u.hitBy = b.owner ? [Math.round(b.owner.pos.distanceTo(u.pos)), b.owner.cls, h.zone, b.owner.veh ? b.owner.veh.kind + b.owner.veh.team : ''] : null;
     if (B.match) { u.lastAtk = b.player ? PL : b.owner || null; u.lastWeap = (b.rf && b.rf.name) || ''; u.lastZone = h.zone; if (b.player) u.plHitT = B.t; }
     if (b.player) { HM.t = 0.25; HM.kind = 'pen'; B.hitsE++; }
     const was0 = u.alive;
@@ -2457,6 +2469,8 @@ function moveUnit(u, dt, speed) {
   d.divideScalar(L);
   gridQuery(u.pos, u.pos, 3, _sep);
   for (const o of _sep) if (o !== u && o.alive && o.team === u.team && Math.abs(o.pos.x - u.pos.x) < 3 && Math.abs(o.pos.z - u.pos.z) < 3) { const ex = u.pos.x - o.pos.x, ez = u.pos.z - o.pos.z, d2 = ex * ex + ez * ez; if (d2 < 4 && d2 > 1e-4) { d.x += ex / d2 * 0.6; d.z += ez / d2 * 0.6; } }
+  // игрока обходят заранее, а не бегут сквозь него
+  if (PL.alive && !B.veh && PL.healer !== u && L > 1.2) { const ex = u.pos.x - P.x, ez = u.pos.z - P.z, d2 = ex * ex + ez * ez; if (d2 < 6 && d2 > 1e-4) { const k = 1.3 / Math.max(0.5, d2), s = -ex * d.z + ez * d.x >= 0 ? 1 : -1; d.x += ex * k - d.z * s * k * 0.6; d.z += ez * k + d.x * s * k * 0.6; } }
   const ax = u.pos.x + d.x * 1.8, az = u.pos.z + d.z * 1.8;
   for (const cv of covers) {
     if (cv.ns || Math.abs(cv.c.x - ax) > 9 || Math.abs(cv.c.z - az) > 9) continue;
@@ -2712,6 +2726,18 @@ function updateHuman(u, dt) {
     npcFireAt(u, aimPointOf(t, u.aimZone, new V3()), vel, base * (t.isPlayer ? pEvade() : 1), S.tracers && Math.random() < (u.cls === 'mg' ? 0.5 : 0.25) ? 0xff9a3c : 0);
     u.burst--;
     u.cool = u.burst > 0 ? 60 / u.wp.rpm : (cqb ? rnd(0.12, 0.3) : rnd(0.25, 0.55)) * (u.cls === 'mg' ? 1.2 : 1);
+  }
+}
+// боец и игрок не стоят в одной точке: подвижный боец отступает, расчёт у станка — на месте, обходит игрок
+function plSep(dt) {
+  if (!PL.alive || PL.downed || PL.robot || B.veh || HOOK.chute || B.mounted || B.mortarMode || P.jy > 0.6) return;
+  gridQuery(PL.pos, PL.pos, 1, _sep);
+  for (const u of _sep) {
+    if (!u.alive || u.veh || u.chute || u.carry || u === PL.healer || B.drag === u || u.surrendered || Math.abs(u.pos.y - PL.pos.y) > 1.6) continue;
+    let ex = u.pos.x - P.x, ez = u.pos.z - P.z, d = Math.hypot(ex, ez); const R = 0.8; if (d >= R) continue;
+    if (d < 0.02) { ex = Math.cos(P.yaw); ez = -Math.sin(P.yaw); d = 1; }
+    const k = Math.min(R - Math.min(d, R - 0.01), 3.2 * dt) / d;
+    if (u.nest || u.mortar || u.ags || u.state === 'camp') { P.x -= ex * k; P.z -= ez * k; } else { u.pos.x += ex * k; u.pos.z += ez * k; unitSolidPush(u.pos, 0.3); }
   }
 }
 const inRear = (u) => u.pos.z > HILL.cz - 75;
@@ -4789,7 +4815,8 @@ function autoVehEv() {
   if (B.scen === 'def') return [E(45, A, 'tigr', 3), E(100, A, 'btr', 5), E(150, D, 'bmp', 3), E(230, A, 'bmp', 4), E(340, A, 'btr', 5), RF(0.5, D, 0.25, 'Резерв из деревни')];
   if (B.scen === 'att') return [E(60, D, 'bmp', 3), E(80, A, 'btr', 5), E(160, A, 'tigr', 3), E(200, D, 'btr', 4),
     RF(0.6, D, 0.3, 'Резерв из деревни'), RF(0.35, D, 0.3, 'Второй резерв'), RF(0.6, A, 0.35, 'Второй эшелон'), RF(0.35, A, 0.25, 'Третий эшелон')];   // оборона сразу с бронёй в опорном пункте
-  return [E(60, 'h', 'btr', 5), E(75, 'r', 'btr', 5), E(190, 'h', 'bmp', 4), E(205, 'r', 'bmp', 4)];
+  return [E(60, 'h', 'btr', 5), E(75, 'r', 'btr', 5), E(190, 'h', 'bmp', 4), E(205, 'r', 'bmp', 4),
+    ...['h', 'r'].flatMap((q) => [RF(0.6, q, 0.3, 'Второй эшелон'), RF(0.35, q, 0.3, 'Последний резерв')])];
 }
 // кампания: бронетехника в обычном бою — выходит из-за своих порядков, высаживает десант и поддерживает огнём с дистанции
 // медиана положения своих — по основной массе, без дальних дозоров
@@ -5643,7 +5670,7 @@ HOOK.heBurst = function (pt, b) {
 HOOK.dayNight = function (night) {
   if (!B.active || B.over) return;
   feed(night ? 'Стемнело. Ночь — включайте ПНВ, ждите осветительных ракет' : 'Светает. Видимость восстанавливается', 'me');
-  if (night && SS.VIS.mode === 'off' && PL.robot) SS.setVision('thermal');
+  if (night && SS.VIS.mode === 'off' && PL.robot) SS.setVision('thermal'); else if (night && isDark() && SS.VIS.mode === 'off' && PL.alive) SS.setVision('nvg');
   if (!night && SS.VIS.mode === 'nvg') SS.setVision('off');
   if (night) B.flareT = Math.min(B.flareT || 0, rnd(4, 10));
 };
@@ -6399,11 +6426,14 @@ function vehCrew(u, dt) {
     if (PL.alive && PL.team !== u.team && !B.veh && PL.pos.distanceTo(u.pos) < 70 && visibleNow(u, PL)) know(u, PL, 1.2);
     t = u.target = pickTarget(u, null) || t;
   }   // часто перевыбираем: ближняя угроза важнее дальней
+  // машина на стоянке без водителя: наводчик только обороняет её вблизи, а не ведёт бой со стоянки
+  const parked = !v.crew.drive && !v.campV && !B.match && !(B.veh && B.veh.v === v) && !flying(v);
+  if (parked && !(t && (t.isPlayer ? PL.pos : t.pos).distanceTo(v.pos) < (K.air ? 70 : 180))) { t = null; u.supAt = null; }
   v.g.updateMatrixWorld(true);
   const org = v.tur.getWorldPosition(_v2).clone(); org.y += 0.3;
   let aimP = null, tv = null;
   if (t && (t.isPlayer ? PL.pos : t.pos).distanceTo(v.pos) < 1000 && visibleNow(u, t)) { aimP = aimPointOf(t, 'torso', new V3()); tv = t.veh || (t.isPlayer && B.veh ? B.veh.v : null); }
-  else if (Math.random() < 0.02) { const dg = tgtFor(T, v.pos, 30, 800); if (dg) u.supAt = dg.pos.clone().add(_v3.set(gauss() * 4, 1.2, gauss() * 4)); }
+  else if (!parked && Math.random() < 0.02) { const dg = tgtFor(T, v.pos, 30, 800); if (dg) u.supAt = dg.pos.clone().add(_v3.set(gauss() * 4, 1.2, gauss() * 4)); }
   if (!aimP && u.supAt && B.t - (u.supT || 0) < 6) aimP = u.supAt; else if (!aimP && u.supAt) { u.supT = B.t; if (Math.random() < 0.3) u.supAt = null; }
   const jam = v.sys.tur < 0.2;
   if (!aimP) { if (!jam) v.tur.rotation.y += angDiff(Math.sin(u.scan += dt * 0.3) * 1.5, v.tur.rotation.y) * dt * 1.2; v.gunPiv.rotation.x = lerp(v.gunPiv.rotation.x, 0.02, dt * 2); u.yaw = u.aimYaw = v.yaw + v.tur.rotation.y; return; }
@@ -7152,7 +7182,7 @@ function vehTick(dt) {
       if (empty && Math.hypot(v.pos.x - v.home.pos.x, v.pos.z - v.home.pos.z) > 60 && !friendNear(v.team, v.pos, 60)) { if ((v.idleT += dt) > 150) { vehRemove(v); v.respawn = true; v.respT = B.t; } } else v.idleT = 0;
     }
   }
-  if (ADVM() && !VEH.some((v) => v.K.air)) { if (B.heliT == null) B.heliT = B.t + VK.heli.respawn; if (B.t > B.heliT) { B.heliT = null; heliPlaceAdv(); } }
+  if (ADVM() && !VEH.some((v) => v.K.air && v.alive)) { if (B.heliT == null) B.heliT = B.t + VK.heli.respawn; if (B.t > B.heliT) { B.heliT = null; heliPlaceAdv(); } }
   if (ADVM()) for (const t of ['h', 'r']) for (const slot of [0, 1, 2]) {
     if (VEH.some((v) => v.team === t && v.slot === slot)) continue;
     const k = 'vr' + t + slot; if (B[k] == null) B[k] = B.t + VK[VSLOT[slot]].respawn;
@@ -7452,6 +7482,9 @@ function startBattle() {
   { const tn = (t) => (B.pvp ? (t === 'h' ? 'ЗЕЛЁНЫЕ' : 'СЕРЫЕ') : t === 'h' ? 'ЛЮДИ' : 'РОБОТЫ'); $('bHl').textContent = tn(B.side); $('bRl').textContent = tn(enemyTeam(B.side)); }
   updateArtBtn(); updateMedBtn(); updateGrenBtn();
   if (isNight() && SS.VIS.mode === 'off' && B.side === 'r' && !B.pvp) SS.setVision('thermal');
+  else if (isDark() && SS.VIS.mode === 'off') SS.setVision('nvg');   // в кромешной тьме без прибора не видно даже своего оружия
+  else if (!isNight() && SS.VIS.mode === 'nvg') SS.setVision('off');
+  if (isNight() && !PL.robot) feed(SS.VIS.mode === 'nvg' ? 'ПНВ включён. Сменить на тепловизор или выключить — «ЕЩЁ» → «ПНВ»' : 'Ночь. Приборы ночного видения — «ЕЩЁ» → «ОПТИКА»', 'me');
   const roleName = (B.side === 'r' && !B.pvp ? { assault: 'штурмовик', heavy: 'тяжёлый пулемётчик', rocket: 'ракетчик', scout: 'разведчик' } : { captain: 'капитан взвода', rifle: 'стрелок', mg: 'пулемётчик', sniper: 'снайпер', rpg: 'гранатомётчик', medic: 'санитар', mortar: 'миномётчик', lead: 'командир тройки' })[S.role] || '';
   let intro;
   if (B.match) intro = null;
@@ -7546,7 +7579,7 @@ HOOK.update = function (dt, sdt) {
   PL.pos.set(P.x, gy, P.z);
   PL.right.set(Math.cos(P.yaw), 0, -Math.sin(P.yaw));
   PL.crouch = P.stance > 0 ? 1 : 0;
-  gridBuild();
+  gridBuild(); plSep(sdt);
   if (!B.over) {
     B.brainT -= sdt;
     if (B.brainT <= 0) { B.brainT = 1.5; computeLoads(); if (B.match) { if (B.match.phase === 'live') { brainAttack('h'); brainAttack('r'); if (B.match.mode === 'adv') { flareTick(); sapperTick(); } } } else { if (WALL()) { brainAttack('h'); brainAttack('r'); } else { brainAttack(attTeam()); brainDefend(defTeam()); } boundTick(); reconTick(); crewTick(); guardTick(); support(); commander(); if (B.pvp) sapperTick(); } staffTick('h'); staffTick('r'); }
