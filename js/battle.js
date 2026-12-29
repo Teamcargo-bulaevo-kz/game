@@ -2511,7 +2511,7 @@ function stepAside(u, t) {
 }
 function npcFireAt(u, tp, vel, spreadMrad, tracer, org) {
   const wp = u.wp;
-  if (B.op && !wp.silent) opLoud(u.pos);
+  if (B.op) { if (!wp.silent) opLoud(u.pos); if (u.team !== B.side && !B.op.def.mute) spreadMrad *= [1.45, 1.12, 1][B.op.diff]; }   // сложность задания — меткость противника
   org = org || muzzle(u, new V3());
   const D = org.distanceTo(tp);
   // упреждение по движущейся цели на глаз: чем дальше, тем больше ошибка (по бегущему на 700 м — промах на 2–3 м)
@@ -7434,11 +7434,11 @@ function opSee(u, e, ep, d, c, tick) {
   const O = B.op, me = !!e.isPlayer, night = isNight() && !FL.on, pr = me ? P.stance === 2 : u.prone || e.prone, cr = me ? P.stance === 1 : true;
   const mv = me ? P.moving * (P.sprint ? 1.8 : 1) : Math.min(1, e.vel.length() / 4);
   let R = night ? (pr ? 13 : cr ? 32 : 58) : (pr ? 30 : cr ? 72 : 140);
-  if (!me) R *= 0.3;                          // свои идут осторожно и не выдают группу зря
+  if (!me) { if (!O.diff) { if (c) u.aw.set(e, 0); return; } R *= 0.1 + 0.08 * O.diff; }   // свои идут осторожно: на обычной сложности группу выдаёт только сам игрок
   R *= 1 + 0.4 * mv; if (inForest(ep)) R *= 0.55;
   if (O.fire && Math.hypot(ep.x - O.fire.x, ep.z - O.fire.z) < 13) R *= 1.6;   // у костра светло
   if (u.state === 'camp') R *= 0.45;
-  const a = Math.abs(angDiff(faceYaw(ep.x - u.pos.x, ep.z - u.pos.z), u.yaw + u.head)), hear = d < (me ? (P.stance === 0 ? 3 + 7 * mv : P.stance === 1 ? 2 + 2.5 * mv : 1.6) : 2);
+  const a = Math.abs(angDiff(faceYaw(ep.x - u.pos.x, ep.z - u.pos.z), u.yaw + u.head)), hear = d < (me ? (P.stance === 0 ? 3 + 7 * mv : P.stance === 1 ? 2 + 2.5 * mv : 1.6) : 1.2);
   let n = c;
   if (!hear && (d > R || a > 1.05)) n = Math.max(0, c - 0.22 * tick);
   else {
@@ -7501,7 +7501,7 @@ function opNotice() {   // часовой заметил: секунда-пол�
   const mine = units.filter((u) => u.team !== B.side && !u.veh);
   for (const u of mine) {
     if (!u.alive) continue; let w = '';
-    for (const [e, c] of u.aw) if (c >= 1 && e.alive) { w = e.isPlayer ? 'Вас заметили' : 'Группу заметили'; break; }
+    for (const [e, c] of u.aw) if (c >= 1 && e.alive && (e.isPlayer || O.diff)) { w = e.isPlayer ? 'Вас заметили' : 'Группу заметили'; break; }
     let T = 1.5;
     if (!w && u.patrol) for (const d of mine) if (!d.alive && Math.hypot(d.pos.x - u.pos.x, d.pos.z - u.pos.z) < 11 && Math.abs(angDiff(faceYaw(d.pos.x - u.pos.x, d.pos.z - u.pos.z), u.yaw)) < 1.3) { w = 'Нашли тело часового'; T = 3; break; }
     if (w) { O.shouter = u; O.shoutT = B.t + T - 0.2 * O.diff; O.shoutW = w; u.st = Math.max(u.st || 0, T); if (u.state === 'move') { u.state = 'pos'; u.dest = null; } if (u.patrol) u.patrol.wait = B.t + 6; feed(w + '! Снимите ' + (T > 2 ? 'патрульного' : 'часового') + ', пока он не поднял тревогу', 'bad'); break; }
@@ -7751,7 +7751,7 @@ const OPS = {
       return new V3(me.pos.x, 0, me.pos.z + 0.3);
     },
     start(O) { PL.atm = 3; feed('Противотанковые мины: ' + PL.atm + '. Перелезьте через бруствер, на дороге — кнопка «МИНА»', 'me'); },
-    alarm(O, why) { O.hotT = B.t; opVolley(O, why === 'shot' && !O.fired ? 0.35 : 1); cmdSay(why === 'mine' ? 'Подрыв! Огонь по колонне!' : O.seen ? 'Нас заметили! Огонь по колонне!' : 'Огонь! Бить головную и замыкающую!'); },
+    alarm(O, why) { O.hotT = B.t; opVolley(O, (why === 'shot' && !O.fired ? 0.35 : 1) * [1.7, 1.1, 0.9][O.diff]); cmdSay(why === 'mine' ? 'Подрыв! Огонь по колонне!' : O.seen ? 'Нас заметили! Огонь по колонне!' : 'Огонь! Бить головную и замыкающую!'); },
     act(O) {
       if (PL.atm > 0 && O.quiet && roadD(O, PL.pos)[0] < 5) return { t: 'МИНА ×' + PL.atm, go: opMine };
       return null;
