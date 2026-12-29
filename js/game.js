@@ -2695,13 +2695,19 @@ $('cardClose').addEventListener('click', () => { $('card').hidden = true; });
 window.addEventListener('keydown', (e) => {
   if (!$('menu').hidden) { if (e.code === 'Enter') startGame(); return; }
   const k = e.code; input.keys[k] = true;
+  // в полёте дрона клавиши управляют дроном: пробел/C — высота, Enter — «ОГОНЬ»; боец в это время не стреляет и не прыгает
+  if (HOOK.droneOn && HOOK.droneOn()) {
+    if (k === 'Space' || k === 'Tab' || /^Arrow/.test(k)) e.preventDefault();
+    if (k === 'Enter' && !e.repeat) { e.preventDefault(); fire(); } else if (k === 'KeyN') setVision(visNext()); else if (k === 'KeyM' || k === 'Escape') openMenu();
+    return;
+  }
   if (k === 'Space') { e.preventDefault(); if (!e.repeat) { fireHeld = true; fire(); } }
   else if (k === 'KeyQ') setAim('scope');
   else if (k === 'KeyE') jump();
   else if (k === 'KeyO') setLean(-1);
   else if (k === 'KeyP') setLean(1);
   else if (k === 'KeyK') { if (!(HOOK.vehSmokeBtn && HOOK.vehSmokeBtn())) throwG(); }
-  else if (k === 'KeyO') cycleOptic();
+  else if (k === 'Comma') cycleOptic();
   else if (k === 'KeyB') toggleFireMode();
   else if (k === 'KeyJ') { if (HOOK.build) HOOK.build(); }
   else if (k === 'KeyI') { if (HOOK.vehSeat) HOOK.vehSeat(); }
@@ -2711,7 +2717,7 @@ window.addEventListener('keydown', (e) => {
   else if (k === 'KeyT' && HOOK.vehAtgmBtn && HOOK.vehAtgmBtn()) { /* ПТУР */ }
   else if (k === 'KeyT' && HOOK.squadMenu) HOOK.squadMenu();
   else if (k === 'KeyU' && HOOK.use) HOOK.use();
-  else if (k === 'KeyB') setAim('bino');
+  else if (k === 'Period') setAim('bino');
   else if (k === 'KeyC') { if (!(HOOK.vehTroops && HOOK.vehTroops())) setStance(1); }
   else if (k === 'KeyZ') setStance(2);
   else if (k === 'KeyR') reload();

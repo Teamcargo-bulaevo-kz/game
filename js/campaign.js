@@ -148,7 +148,7 @@ window.CAMPAIGN = {
     if (r) { const c = cst(), surv = Math.max(0, Math.min(1, r.alive / Math.max(1, r.n0)));
       // выжившие + пополнение (+20%) + пленные дают сведения и трофеи; после поражения — остатки отходят и доукомплектуются хуже
       c.str = win ? Math.max(0.55, Math.min(1.2, c.str * (0.45 + 0.55 * surv) + 0.2 + Math.min(0.1, r.pows * 0.02))) : Math.max(0.5, c.str * 0.85);
-      c.vet += Math.max(0, r.alive - 1); c.pows += r.pows; c.vLost += r.vLost;
+      c.vet = Math.max(0, r.alive - 1); c.pows += r.pows; c.vLost += r.vLost;
       c.last = 'Прошлый бой: выжило ' + r.alive + ' из ' + r.n0 + (r.pows ? ', пленных ' + r.pows : '') + (r.vLost ? ', потеряно машин ' + r.vLost : '');
       setCst(c);
       const ep0 = $('endP'); if (ep0) { const q = document.createElement('div'); q.className = 'outro'; q.textContent = c.last + '. Следующий бой взвод начнёт с укомплектованностью ' + Math.round(c.str * 100) + '%.'; ep0.appendChild(q); } }

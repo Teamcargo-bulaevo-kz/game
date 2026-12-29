@@ -4822,11 +4822,13 @@ function ammoTick() {
 }
 function aiRepairTick() {
   for (const v of VEH) {
-    if (!v.alive || v === (B.veh && B.veh.v) || Math.abs(v.sp) > 0.3) { v.repT = 0; continue; }
+    if (!v.alive || Math.abs(v.sp) > 0.3) { v.repT = 0; continue; }
+    const mine = v === (B.veh && B.veh.v);
     const bad = v.sys.eng < 0.8 || v.sys.whl < 0.8 || v.sys.tur < 0.8 || v.fire || v.hp < v.K.hp * 0.6;
     if (!bad) continue;
     const bs = B.wm && B.wm[v.team], atBase = bs && Math.hypot(v.pos.x - bs[0], v.pos.z - bs[1]) < 60 && !v.towBy;
-    if (atBase) { v.bRep = (v.bRep || 0) + 1; if (v.bRep >= 15) { v.bRep = 0; for (const k in v.sys) v.sys[k] = 1; v.fire = 0; v.hp = Math.max(v.hp, v.K.hp * 0.75); if (isFriend(v.team)) feed('Ремонтники на базе восстановили ' + v.K.name, 'me'); } continue; }
+    if (atBase) { v.bRep = (v.bRep || 0) + 1; if (v.bRep >= 15) { v.bRep = 0; for (const k in v.sys) v.sys[k] = 1; v.fire = 0; v.hp = Math.max(v.hp, v.K.hp * 0.75); if (isFriend(v.team)) feed('Ремонтники на базе восстановили ' + v.K.name, 'me'); } else if (mine && v.bRep === 1) feed('База: стойте на месте, ремонт 15 с', 'me'); continue; }
+    v.bRep = 0; if (mine) { v.repT = 0; continue; }
     if (!(v.crew.drive && v.crew.drive.alive) || v.hp < v.K.hp * 0.6 && !(v.sys.eng < 0.8 || v.sys.whl < 0.8 || v.sys.tur < 0.8 || v.fire)) continue;
     let danger = false; for (const [e, q] of TK[v.team]) if (e.alive && B.t - q.t < 15 && q.pos.distanceTo(v.pos) < 250) { danger = true; break; }
     if (danger) { v.repT = 0; continue; }
@@ -4942,11 +4944,15 @@ function droneDown(d, byPl) {
   droneRemove(d);
 }
 // --- управление дроном игрока ---
+HOOK.droneOn = () => !!DRN.on;
 HOOK.droneVZ = (v) => { DRN.vz = v; };
 HOOK.droneBtn = function (kind) {
   if (!B.active || !PL.alive) return;
   if (DRN.on) { if (DRN.on.kind === 'rec') droneExit(); return; }
+  if (PL.downed) { feed('Вы тяжело ранены — не до дрона', 'bad'); return; }
   if (B.veh) { feed('Из машины дрон не запустить', 'bad'); return; }
+  if (B.mounted || B.mortarMode) { feed('Сначала отойдите от орудия', 'bad'); return; }
+  SS.setAim('hip');   // иначе картинка с дрона остаётся в прицеле
   if (kind === 'rec' && DRN.batt <= 5) { feed('Разведдрон: батарея разряжена', 'bad'); return; }
   if (kind === 'fpv' && DRN.fpvN <= 0) { feed('FPV-дронов больше нет', 'bad'); return; }
   const p = camera.position.clone(); p.y += 1.5; p.x += Math.sin(P.yaw) * -1; p.z += Math.cos(P.yaw) * -1;
@@ -5460,7 +5466,7 @@ function dismount() {
   n.piv.visible = true; B.mounted = null;
   SS.selectRifle(B.prevW != null ? B.prevW : B.loadout[0]);
 }
-HOOK.use = function () { if (!B.active || !PL.alive) return; if (B.veh) { vehExitReq(); return; } if (nearArmory() && !B.drag && !B.mounted && !B.mortarMode) { useArmory(); return; } if (B.drag) { B.drag = null; HOOK.speedMul = 1; feed('Вы оставили раненого'); return; } if (B.mounted) { dismount(); return; } if (B.mortarMode) { dismountMortar(); return; } const n = nearNest(); if (n) { mount(n); return; } const m = nearMortar(); if (m) { mountMortar(m); return; } const dw = nearDowned(); if (dw) { B.drag = dw; HOOK.speedMul = 0.42; feed('Тащите раненого (' + clsName(dw.cls) + ') в медпункт — белая метка с крестом. Отпустить: «БРОСИТЬ»', 'me'); return; } const dp = nearDrop(); if (dp) { pickDrop(dp); return; } const nv = nearVeh(); if (nv) { vehEnter(nv); return; } if (nearCrate()) resupply(); };
+HOOK.use = function () { if (!B.active || !PL.alive || DRN.on) return; if (B.veh) { vehExitReq(); return; } if (nearArmory() && !B.drag && !B.mounted && !B.mortarMode) { useArmory(); return; } if (B.drag) { B.drag = null; HOOK.speedMul = 1; feed('Вы оставили раненого'); return; } if (B.mounted) { dismount(); return; } if (B.mortarMode) { dismountMortar(); return; } const n = nearNest(); if (n) { mount(n); return; } const m = nearMortar(); if (m) { mountMortar(m); return; } const dw = nearDowned(); if (dw) { B.drag = dw; HOOK.speedMul = 0.42; feed('Тащите раненого (' + clsName(dw.cls) + ') в медпункт — белая метка с крестом. Отпустить: «БРОСИТЬ»', 'me'); return; } const dp = nearDrop(); if (dp) { pickDrop(dp); return; } const nv = nearVeh(); if (nv) { vehEnter(nv); return; } if (nearCrate()) resupply(); };
 const _use0 = HOOK.use;
 HOOK.use = function () { const pw = !B.veh && !B.drag ? nearPOW() : null; if (pw) { capturePOW(pw); return; } return _use0 ? _use0() : undefined; };
 HOOK.move = function () {
@@ -6711,6 +6717,17 @@ HOOK.towBtn = function () {
   const me = B.veh.v; v.towBy = me; B.tow = { v, L: (me.K.len + v.K.len) / 2 + 2.5 };
   feed('Трос закреплён: ' + v.K.name + ' на буксире. Тяните на базу — там починят. Скорость ограничена', 'me');
 };
+// видимый трос: цилиндр между кормой тягача и носом буксируемой
+let towMesh = null;
+function towRope() {
+  const T = B.tow, me = B.veh && B.veh.v;
+  if (!T || !me) { if (towMesh) towMesh.visible = false; return; }
+  if (!towMesh) { towMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 1, 5), new THREE.MeshLambertMaterial({ color: 0x2b2a26 })); towMesh.frustumCulled = false; }
+  if (towMesh.parent !== scene) scene.add(towMesh);
+  const end = (v, s) => new V3(v.pos.x - Math.sin(v.yaw) * v.K.len * 0.48 * s, v.pos.y + 0.75, v.pos.z - Math.cos(v.yaw) * v.K.len * 0.48 * s);
+  const a = end(me, -1), b = end(T.v, 1), d = b.clone().sub(a), L = d.length() || 1;
+  towMesh.visible = true; towMesh.position.copy(a).addScaledVector(d, 0.5); towMesh.scale.set(1, L, 1); towMesh.quaternion.setFromUnitVectors(_v.set(0, 1, 0), d.divideScalar(L));
+}
 function towTick(dt) {
   const T = B.tow; if (!T) return;
   const v = T.v, me = B.veh && B.veh.seat === 'drive' ? B.veh.v : null;
@@ -6722,6 +6739,7 @@ function towTick(dt) {
 }
 function vehTick(dt) {
   if (B.tow) towTick(dt);
+  if (B.tow || (towMesh && towMesh.visible)) towRope();
   if (B.autoEnter && B.t > 0.6 && PL.alive && !B.veh) { const v = B.autoEnter; B.autoEnter = null; if (v.alive) { P.x = v.pos.x + 2; P.z = v.pos.z; PL.pos.set(P.x, terrainH(P.x, P.z), P.z); vehEnter(v, 'drive'); } }
   if (B.veh && B.veh.seat === 'drive') B.drvM = (B.drvM || 0) + Math.abs(B.veh.v.sp) * dt;
   if (!VEH.length && !B.veh) return;
@@ -6808,7 +6826,7 @@ function vehGunIcon(o, W, H, D) {
 
 /* ================= ход боя ================= */
 function clearBattle() {
-  woundsReset(); droneClear(); PL.holes = 3; B.ammoRun = null; B.ammoVeh = null; B.tow = null; B.ammoT = 0; B.pows = 0; B.artAdj = null;
+  woundsReset(); droneClear(); PL.holes = 3; B.ammoRun = null; B.ammoVeh = null; B.tow = null; if (towMesh) towMesh.visible = false; B.ammoT = 0; B.pows = 0; B.artAdj = null;
   mineClear(); B.sapOn = false; PL.mines = null;
   if (SS.dnStop) SS.dnStop();
   if (B.mBounds) { scene.remove(B.mBounds); B.mBounds = null; }
