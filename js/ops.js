@@ -15,7 +15,7 @@ const stars = (n) => '★'.repeat(n) + '☆'.repeat(3 - n);
 function launch(cfg) {
   const night = !!SS.WEATHER[S.weather].night;
   if (!S.opsWx) S.opsWx = S.weather;
-  if (cfg.id === 'raid' && !night) S.weather = 'night'; else if (cfg.id === 'ambush' && night) S.weather = 'clear';
+  if (cfg.id === 'raid' && !night) S.weather = 'night'; else if (cfg.id !== 'raid' && night) S.weather = 'clear';
   S.mplay = false; S.campaign = null; S.gmode = 'battle'; S.ops = cfg;
   if (SS.MAPM === 'battle' && SS.HOOK.startBattle && window.__game) { SS.setWeather(S.weather); persist(); $('endScr').hidden = true; window.__game.startGame(true); return; }
   S.autostart = true; persist(); location.reload();

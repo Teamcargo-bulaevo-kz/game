@@ -372,7 +372,7 @@ body.match #obj b{font-weight:700}
 .minfo{flex:1;min-width:0}
 .mrn{font:600 16px var(--f-disp);letter-spacing:.06em}
 .mxs{font-size:12px;color:var(--dim);line-height:1.45}
-.mladder{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:6px}
+.mladder{display:grid;grid-template-columns:repeat(auto-fill,minmax(168px,1fr));gap:6px}
 .mlv{display:flex;align-items:center;gap:8px;text-align:left;background:rgba(236,240,220,.05);border:1px solid var(--edge);border-radius:6px;padding:7px 9px}
 .mlv .n{font:700 16px var(--f-disp);color:var(--dim);min-width:18px}
 .mlv .t{flex:1;font:500 13px var(--f-body);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}

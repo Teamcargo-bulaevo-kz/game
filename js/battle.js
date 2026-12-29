@@ -2335,6 +2335,7 @@ function know(u, e, amount) {
 }
 const _pe = new V3(), _pt = new V3();
 function perceive(u, dt) {
+  if (B.op && B.op.def.mute) return;   // в дуэли высматривает сам игрок, снайперов ведёт своя модель
   u.pt -= dt; if (u.pt > 0) return;
   const tick = rnd(0.35, 0.55); u.pt = tick;
   const robot = isBot(u);
@@ -2408,6 +2409,10 @@ function playerPerceive(dt) {
     if (vm === 'off') ex *= Math.max(0.15, lightAt(e.pos));
     ex *= 1 + Math.min(1, e.vel.length() / 3) * 0.8; if (fired) ex *= 3;
     const cen = Math.max(0, 1 - Math.hypot(pr.x, pr.y));   // ближе к центру кадра — замечаем быстрее
+    if (B.op && B.op.def.mute) {   // дуэль: метка появляется, только если задержать на снайпере оптику
+      const on = Math.hypot(pr.x * camera.aspect, pr.y) < 0.33 && zoom > 1.8, mv = e.state === 'move' || fired;
+      c = on || (mv && c >= 1) ? Math.min(1.6, c + tick * (mv ? 2.2 : 1) / [1.6, 2.4, 3.4][B.op.diff]) : Math.max(0, c - 0.18 * tick); PL.aw.set(e, c); if (c >= 1) share(PL.team, e, null); continue;
+    }
     const rate = 2.2 * (Math.pow(Math.max(0, 1 - d / maxR), 0.8) + (heard ? 2 : 0)) * (0.5 + cen);
     c = Math.min(2, c + rate * ex * tick); PL.aw.set(e, c);
     if (c >= 1) share(PL.team, e, null);
@@ -2673,6 +2678,7 @@ function updateHuman(u, dt) {
       if (s) sendTo(u, s, off * 0.3); else sendTo(u, null, off * 0.3, new V3(fx, 0, fz));
     }
   }
+  if (B.op && B.op.def.unit && u.state !== 'move' && B.op.def.unit(u, dt)) return;
   // внезапный контакт: противник рядом и виден — он и есть цель; в упор не бегут мимо и не прячутся, а стреляют
   const hush = B.op && B.op.hush && u.team === B.side, ct = hush ? null : closeThreat(u, dt);
   if (ct) {
@@ -7464,7 +7470,7 @@ function opLoud(pos) {
   const O = B.op; if (!O || !O.quiet || O.loudT) return;
   if (O.id === 'ambush' || units.some((u) => u.team !== B.side && u.alive && u.pos.distanceTo(pos) < 330)) { O.loudT = B.t + (O.id === 'ambush' ? 0.25 : 0.8); O.loudW = O.id === 'ambush' ? 'shot' : 'Стрельбу услышали'; }
 }
-function opShot(silent) { B.op.fired = true; opFreeFire(7); if (!silent) opLoud(PL.pos); }
+function opShot(silent) { B.op.fired = true; if (B.op.def.shot) B.op.def.shot(B.op, silent); opFreeFire(7); if (!silent) opLoud(PL.pos); }
 function opAlarm(why) {
   const O = B.op; if (!O || !O.quiet) return;
   O.quiet = false; O.hush = false; O.reHush = 0; O.alarmT = B.t; O.why = why;
@@ -7479,6 +7485,7 @@ function opAlarm(why) {
 // «мозг» противника до тревоги: патрули ходят по маршруту, часовые стоят; после — обычный бой
 function opBrain() {
   const O = B.op;
+  if (O.def.mute) return;
   if (!O.quiet) { brainAttack('r'); if (O.def.brain) O.def.brain(O); return; }
   for (const u of units) {
     const W = u.patrol; if (!W || !u.alive || u.state === 'move' || u.team === B.side) continue;
@@ -7516,7 +7523,7 @@ function opAct() { const O = B.op; if (!O || !B.active || B.over || !PL.alive ||
 function opHud() {
   const O = B.op, ob = $('obj'); if (!ob) return;
   let h = O.def.hud(O);
-  if (O.quiet) { const k = O.shouter ? 5 : Math.min(5, Math.ceil(O.sus * 5)); h += '<br><span style="color:' + (k >= 4 ? '#ff7a5c' : k >= 2 ? '#f2c94c' : '#9fdc7a') + '">Заметность <i class="opbar">' + [1, 2, 3, 4, 5].map((q) => '<i' + (q <= k ? ' class="on"' : '') + '></i>').join('') + '</i></span>'; }
+  if (O.quiet) { const k = O.shouter ? 5 : Math.min(5, Math.ceil(O.sus * 5)); h += '<br>' + opBar(k); }
   ob.innerHTML = h;
 }
 function opMap(c, X, Y) { const O = B.op; if (O && O.def.map) O.def.map(O, c, X, Y); }
@@ -7528,7 +7535,7 @@ function opEnd(win, why, final) {
   const st = win && final ? opStars(O) : 0, h = O.mine || [], r = units.filter((u) => u.team !== B.side);
   const shots = STATS.shots - B.startShots;
   $('endP').innerHTML = (st ? '<div style="font-size:26px;color:#f2c94c;letter-spacing:4px">' + '★'.repeat(st) + '<span style="opacity:.3">' + '★'.repeat(3 - st) + '</span></div>' + opStarList(O).map((x) => (x[0] ? '<span style="color:#9fdc7a">✔ ' : '<span style="opacity:.55">✖ ') + x[1] + '</span>').join(' · ') + '<br><br>' : '') +
-    'Время: ' + mm + ':' + ss + '<br>' + O.def.sum(O) + '<br>Противников выведено: ' + r.filter((u) => !u.alive).length + ' из ' + Math.max(O.r0, r.length) + '<br>Потери группы: ' + (h.filter((u) => !u.alive).length + (PL.alive ? 0 : 1)) + ' из ' + (h.length + 1) + '<br>Лично вами: ' + B.kills + ' · выстрелов ' + shots + ', попаданий ' + B.hitsE;
+    'Время: ' + mm + ':' + ss + '<br>' + O.def.sum(O) + '<br>Противников выведено: ' + r.filter((u) => !u.alive).length + ' из ' + Math.max(O.r0, r.length) + '<br>Погибло в группе: ' + (h.filter((u) => !u.alive && (u.dead || !u.down)).length + (PL.alive ? 0 : 1)) + ' из ' + (h.length + 1) + (h.some((u) => u.down && !u.alive && !u.dead) ? ', ранено ' + h.filter((u) => u.down && !u.alive && !u.dead).length : '') + '<br>Лично вами: ' + B.kills + ' · выстрелов ' + shots + ', попаданий ' + B.hitsE;
   if (final && window.OPSUI) window.OPSUI.finish(O.id, O.diff, st);
 }
 /* --- ЗАСАДА НА КОЛОННУ --- */
@@ -7616,6 +7623,115 @@ function opBlow(t, k) {
   if (t.cm) t.cm.visible = false; fires.push({ pos: p.clone(), t: 60, acc: 0 });
 }
 const nextT = (O) => O.tg.filter((t) => !t.set && !t.blown).sort((a, b) => a.pos.distanceTo(PL.pos) - b.pos.distanceTo(PL.pos))[0] || null;
+/* --- СНАЙПЕРСКАЯ ДУЭЛЬ --- */
+let hayGeo = null, bushGeo = null, trunkGeo = null, ruinGeo = null, helmGeo = null;
+function duelGeos() {
+  if (hayGeo) return;
+  const lump = (r, sx, sy, sz, x, y, z, c, seed) => {   // бугристый ком: стог, куст
+    const g = new THREE.IcosahedronGeometry(r, 3), p = g.attributes.position, col = new Float32Array(p.count * 3), k = new THREE.Color(c);
+    for (let i = 0; i < p.count; i++) { const a = p.getX(i), b = p.getY(i), d = p.getZ(i), n = 1 + 0.1 * Math.sin(a * 5 + seed) * Math.cos(d * 6 - seed) + 0.06 * Math.sin(b * 11 + seed * 2), h = 0.62 + 0.38 * clamp((b / r + 1) / 2, 0, 1), v = 0.9 + 0.1 * Math.sin(i * 12.9 + seed); p.setXYZ(i, x + a * sx * n, Math.max(-0.1, y + b * sy * n), z + d * sz * n); col[i * 3] = k.r * h * v; col[i * 3 + 1] = k.g * h * v; col[i * 3 + 2] = k.b * h * v; }
+    g.setAttribute('color', new THREE.BufferAttribute(col, 3)); g.computeVertexNormals(); g.deleteAttribute('uv'); return g;
+  };
+  const join = (l) => { let n = 0; l.forEach((g) => { n += g.attributes.position.count; }); const o = new THREE.BufferGeometry(); for (const k of ['position', 'normal', 'color']) { const a = new Float32Array(n * 3); let q = 0; for (const g of l) { a.set(g.attributes[k].array, q); q += g.attributes[k].array.length; } o.setAttribute(k, new THREE.BufferAttribute(a, 3)); } l.forEach((g) => g.dispose()); return o; };
+  hayGeo = join([lump(1, 1.9, 1.75, 1.8, 0, 0.55, 0, 0xa8925a, 1), lump(1, 1.2, 1.1, 1.2, 0.1, 1.6, 0, 0xb39c63, 4)]);
+  bushGeo = join([lump(1, 1.3, 0.95, 0.9, -1.0, 0.45, 0, 0x4d5c30, 2), lump(1, 1.4, 1.2, 1, 0.5, 0.6, 0.15, 0x55652f, 5), lump(1, 0.9, 0.7, 0.8, 1.7, 0.3, -0.1, 0x5c6a38, 7)]);
+  trunkGeo = merge([BX(4.2, 0.5, 0.52, 0, 0.27, 0, 0x5b4a36), BX(0.18, 0.18, 1.1, -1.2, 0.5, 0.5, 0x4d3e2d), BX(0.16, 0.9, 0.16, 1.1, 0.7, 0, 0x4d3e2d), BX(0.14, 0.14, 0.9, 0.2, 0.42, -0.5, 0x4d3e2d)]);
+  ruinGeo = merge([BX(4.6, 0.75, 0.4, 0, 0.37, 0, 0x8b8172), BX(1.7, 0.7, 0.4, -1.4, 1.05, 0, 0x857b6c), BX(0.7, 0.45, 0.4, -1.8, 1.6, 0, 0x7d7466), BX(0.8, 0.3, 0.5, 1.6, 0.15, 0.7, 0x7a7164), BX(0.5, 0.25, 0.4, 0.4, 0.12, 0.9, 0x857b6c)]);
+  helmGeo = merge([BX(0.24, 0.13, 0.27, 0, 0.06, 0, 0x4f5a3a), BX(0.19, 0.06, 0.21, 0, 0.15, 0, 0x55603f), BX(0.03, 0.55, 0.03, 0, -0.27, 0, 0x5b4a36)]);
+}
+const azOf = (from, to) => Math.round(((-faceYaw(to.x - from.x, to.z - from.z) * 180 / Math.PI) % 360 + 360) % 360);
+const opBar = (k) => '<span style="color:' + (k >= 4 ? '#ff7a5c' : k >= 2 ? '#f2c94c' : '#9fdc7a') + '">Заметность <i class="opbar">' + [1, 2, 3, 4, 5].map((q) => '<i' + (q <= k ? ' class="on"' : '') + '></i>').join('') + '</i></span>';
+// лёжки: стог, куст, бревно, развалины; снайпер лежит сбоку, наполовину закрыт предметом
+function duelHides(O, n) {
+  const eye = new V3(O.me.x, O.me.y + 1.0, O.me.z), p = new V3(), list = [];
+  for (let t = 0; t < 1500 && list.length < n; t++) {
+    const x = rnd(-150 - 40 * O.diff, 170 + 40 * O.diff), z = -1172 - rnd(...[[150, 270], [170, 330], [190, 380]][O.diff]), y = terrainH(x, z), sep = t < 700 ? 55 : 38;
+    if (y < 0.2 || inForest({ x, z }) || list.some((h) => Math.hypot(h.pos.x - x, h.pos.z - z) < sep)) continue;
+    p.set(x, y + 0.4, z); if (SS.obstHit(eye, p) != null || staticHit(eye, p) != null || !los(eye, p)) continue;
+    const yaw = faceYaw(O.me.x - x, O.me.z - z), k = list.length % 4, sd = Math.random() < 0.5 ? -1 : 1, rx = Math.cos(yaw), rz = -Math.sin(yaw), off = [2.1, 2.3, 2.2, 2.5][k];
+    const ox = x + rx * sd * off - Math.sin(yaw) * 0.5, oz = z + rz * sd * off - Math.cos(yaw) * 0.5;
+    opMesh([hayGeo, bushGeo, trunkGeo, ruinGeo][k], lamV, ox, oz, yaw);
+    if (k !== 1) { const s0 = SOLID.length, cv = wallCover(ox, oz, yaw, [2.8, 0, 4, 4.4][k], [2.6, 0, 0.5, 0.4][k], [2, 0, 0.5, 0.75][k], { gy: terrainH(ox, oz) }); BUILT.covers.push(cv); SG.dirty = true; for (let i = s0; i < SOLID.length; i++) BUILT.solids.push(SOLID[i]); }
+    list.push({ pos: new V3(x, y, z), yaw, k, n: ['у стога', 'у куста', 'у бревна', 'у развалин'][k], used: null });
+  }
+  return list;
+}
+function duelGo(O, u, why) {   // смена позиции: перебежка — лучшее время его достать
+  const s = u.sn, c = O.hides.filter((h) => !h.used && h !== s.h).map((h) => ({ h, d: Math.abs(h.pos.distanceTo(u.pos) - 85) + Math.random() * 45 })).sort((a, b) => a.d - b.d)[0];
+  if (!c) { s.t = B.t + 6; s.st = 'wait'; return; }
+  if (s.h) s.h.used = null; s.h = c.h; c.h.used = u; s.st = 'go'; s.tg = null; s.shots = 0;
+  sendTo(u, null, 0, c.h.pos.clone(), true); u.run = true; u.orderT = B.t + 90; u.hideT = B.t + 90; u.prone = false;
+  if (duelSpotter(O) && Math.random() < 0.75) O.say = { t: B.t + rnd(0.8, 1.8), u, k: 'run' };
+}
+const duelSpotter = (O) => O.spot && O.spot.alive;
+const _dp = new V3(), _de = new V3();
+const duelEye = (u, o) => o.set(u.pos.x - Math.sin(u.yaw) * 0.35, u.pos.y + 0.36, u.pos.z - Math.cos(u.yaw) * 0.35);
+const duelSee = (u, pt) => los(duelEye(u, _de), pt, null, null);
+function duelPick(O, u) {
+  const s = u.sn;
+  if (O.heat > 0.5 && PL.alive && !PL.downed && duelSee(u, camera.position)) return { e: PL };
+  if (O.baitT > B.t && s.bait !== O.baits) { s.bait = O.baits; if (Math.random() < [0.92, 0.7, 0.45, 0.25][Math.min(3, O.baits - 1)]) return { bait: true }; }
+  const c = O.mine.filter((m) => m.alive && !m.down && m.crouch < 0.75 && duelSee(u, zonePoint(m, 'head', _dp)));
+  return c.length ? { e: c[Math.floor(Math.random() * c.length)] } : null;
+}
+function duelShoot(O, u) {
+  const s = u.sn, tg = s.tg, pt = new V3(); let sp = 0.9 - 0.12 * O.diff, vel = null;
+  if (tg.bait) { pt.copy(O.baitM.position); pt.y += 0.08; sp = 0.35; O.baitT = 0; O.baitHit = B.t + 0.45; }
+  else if (tg.e === PL) {
+    pt.copy(camera.position); pt.y -= 0.12; vel = PL.vel; const z = s.zero && s.zero.distanceTo(PL.pos) < 2.6 ? s.zn : 0;   // по новой позиции первая пуля — пристрелочная
+    const m = z === 0 ? 0.75 - 0.15 * O.diff : z === 1 ? 0.3 - 0.1 * O.diff : 0; pt.x += (Math.random() < 0.5 ? -1 : 1) * m; pt.y += rnd(-0.1, 0.45) * m; sp = 0.45;
+    s.zero = PL.pos.clone(); s.zn = z + 1;
+  } else { zonePoint(tg.e, 'head', pt); vel = tg.e.vel; }
+  u.rangeErr = 0; u.mag = 10; npcFireAt(u, pt, vel, sp, 0, duelEye(u, new V3()));
+  for (let i = 0; i < 5; i++) SS.fxPuff(_dp.set(_de.x + gauss() * 0.3, u.pos.y + 0.12, _de.z + gauss() * 0.3), 0xcfc3a4, 0.5, 3.2, rnd(1.8, 3), _pt.set(gauss() * 0.8, 0.7, gauss() * 0.8), 0.6);
+  s.shots++; O.eshots++; if (duelSpotter(O) && !(O.say && O.say.k === 'shot')) O.say = { t: B.t + 1.3 + 0.4 * O.diff, u, k: 'shot' };
+}
+function duelUnit(u, dt) {
+  const O = B.op;
+  u.target = null; u.vel.set(0, 0, 0); u.mv = lerp(u.mv, 0, dt * 6);
+  if (u.team === B.side) {   // свои сидят в окопах и изредка выглядывают
+    u.crouchT = u.supp < 0.8 && Math.sin(B.t * 0.32 + u.id * 2.1) > 0.35 ? 0.2 : 1; u.prone = false;
+    u.yaw += angDiff(u.slot ? u.slot.yaw : 0, u.yaw) * Math.min(1, dt * 2); u.head = lerp(u.head, Math.sin((u.scan += dt * 0.5)) * 0.6, dt * 2); return true;
+  }
+  const s = u.sn; if (!s) return false;
+  u.prone = true; u.crouchT = 1; u.head = lerp(u.head, 0, dt * 4);
+  if (s.st === 'go') { s.st = 'wait'; s.t = B.t + rnd(5, 9) - O.diff; }
+  const near = u.supp > 1.1;
+  if (near && !s.scare) { s.scare = true; s.st = 'out'; s.t = B.t + rnd(1.2, 2.6); } else if (!near) s.scare = false;
+  if (s.st === 'wait') { u.yaw += angDiff(s.h.yaw + Math.sin(B.t * 0.2 + u.id) * 0.25, u.yaw) * Math.min(1, dt * 1.5); if (B.t > s.t) { s.tg = duelPick(O, u); if (s.tg) { s.st = 'aim'; s.nov = 0; s.t = B.t + rnd(2.4, 3.4) - 0.35 * O.diff; } else if ((s.nov = (s.nov || 0) + 1) > 5) { s.nov = 0; duelGo(O, u); } else s.t = B.t + rnd(1.5, 3); } }
+  else if (s.st === 'aim') {
+    const e = s.tg.e, p = s.tg.bait ? O.baitM.position : e === PL ? camera.position : zonePoint(e, 'head', _dp);
+    if (s.tg.bait ? !(O.baitT > B.t) : !e.alive) { s.st = 'wait'; s.t = B.t + 2; return true; }
+    u.yaw += angDiff(faceYaw(p.x - u.pos.x, p.z - u.pos.z), u.yaw) * Math.min(1, dt * 5);
+    if ((s.gl = (s.gl || 0) - dt) <= 0) { s.gl = s.gon ? rnd(0.12, 0.45) : rnd(0.1, 0.24); s.gon = !s.gon && duelSee(u, camera.position); }   // блик прицела
+    if (B.t > s.t) { if (s.tg.bait || duelSee(u, p)) { duelShoot(O, u); s.st = 'out'; s.t = B.t + rnd(1.6, 3.4); } else { s.st = 'wait'; s.t = B.t + rnd(1, 2.5); } }
+  } else if (s.st === 'out' && B.t > s.t) { if (s.shots >= 2 || near || s.scare || Math.random() < 0.55) duelGo(O, u); else { s.st = 'wait'; s.t = B.t + rnd(4, 8); } }
+  return true;
+}
+function duelDraw(O, o, W, H, D) {   // блик оптики — короткая четырёхлучевая искра
+  for (const u of O.foes) {
+    const s = u.sn; if (!u.alive || s.st !== 'aim' || !s.gon) continue;
+    duelEye(u, _de); _de.y += 0.08; const q = toScreen(_de, W, H); if (!q) continue;
+    const zoom = clamp(70 / (camera.fov || 70), 1, 8), r = (2.6 + 1.5 * Math.sqrt(zoom)) * D, g = o.createRadialGradient(q[0], q[1], 0, q[0], q[1], r);
+    g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(0.3, 'rgba(236,246,255,.75)'); g.addColorStop(1, 'rgba(220,238,255,0)'); o.fillStyle = g; o.beginPath(); o.arc(q[0], q[1], r, 0, TAU); o.fill();
+    o.strokeStyle = 'rgba(255,255,255,.8)'; o.lineWidth = 0.8 * D; o.beginPath(); o.moveTo(q[0] - r * 1.5, q[1]); o.lineTo(q[0] + r * 1.5, q[1]); o.moveTo(q[0], q[1] - r * 1.1); o.lineTo(q[0], q[1] + r * 1.1); o.stroke();
+  }
+}
+function duelSay(O) {
+  const q = O.say; if (!q || B.t < q.t) return; O.say = null; if (!q.u.alive || !duelSpotter(O)) return;
+  const az = azOf(PL.pos, q.u.pos), D = PL.pos.distanceTo(q.u.pos), er = [6, 22, 0][O.diff];
+  if (O.diff > 1) { feed('Наблюдатель: ' + (q.k === 'run' ? 'перебегает' : 'выстрел') + ', азимут примерно ' + Math.round((az + rnd(-7, 7) + 360) % 360 / 5) * 5 + '!', 'me'); return; }
+  const m = q.u.pos.clone(); m.x += gauss() * er; m.z += gauss() * er; m.y = terrainH(m.x, m.z); O.rep = { pos: m, t: B.t + 12 };
+  B.mark = { pos: m, name: q.k === 'run' ? 'Перебегает' : 'Выстрел', t: B.t + 9 };
+  feed('Наблюдатель: ' + (q.k === 'run' ? 'перебегает! Азимут ' + az : 'выстрел! Азимут ' + az + ', ' + Math.round(D / 10) * 10 + ' м' + (q.u.sn.h ? ', ' + q.u.sn.h.n : '')), 'me');
+}
+function duelBait(O) {
+  const c = O.mine.filter((m) => m.alive && !m.down).sort((a, b) => b.pos.distanceTo(PL.pos) - a.pos.distanceTo(PL.pos))[0]; if (!c) return;
+  O.baits++; O.baitT = B.t + 11; O.baitC = B.t + 20; c.crouch = c.crouchT = 1; const y = c.slot ? c.slot.yaw : 0;
+  O.baitM.position.set(c.pos.x - Math.sin(y) * 0.35 + 0.5, c.pos.y + 1.0, c.pos.z - Math.cos(y) * 0.35); O.baitM.rotation.set(0, y, 0); O.baitY = O.baitM.position.y; O.baitM.visible = true;
+  feed('Боец поднимает каску над бруствером. Смотрите, откуда выстрелят!', 'me');
+}
+
 const OPS = {
   ambush: {
     name: 'Засада на колонну', brief: 'По грунтовке пойдёт колонна. Заминируйте колею, вернитесь на гребень и ждите. Группа откроет огонь вместе с вами или по подрыву. Прорваться должно не больше одной машины.',
@@ -7808,8 +7924,8 @@ const OPS = {
       if (O.st === 'come' && Math.hypot(v.pos.x - O.stop.x, v.pos.z - O.stop.z) < 16 && Math.abs(v.sp) < 2.5) { O.st = 'load'; O.loadT = B.t; cmdSay('БТР на месте! Лётчики — в машину, остальным прикрывать!'); }
       if (O.st === 'load') {
         for (const u of ps) if (u.alive && !u.veh && !u.toVeh) vehBoardReq(u, v, 'pass');
-        if (B.t - O.loadT > 14) for (const u of ps) if (u.down && !u.alive && !u.dead) { reviveUnit(u, 20, v.crew.drive); vehBoard(v, u, 'pass'); feed('Экипаж БТР занёс раненого лётчика', 'me'); }
-        const inn = ps.filter((u) => u.veh === v).length, out = ps.filter((u) => u.alive && u.veh !== v).length;
+        if (B.t - O.loadT > 9) for (const u of ps) if (u.down && !u.alive && !u.dead) { reviveUnit(u, 20, v.crew.drive); vehBoard(v, u, 'pass'); feed('Экипаж БТР занёс раненого лётчика', 'me'); }
+        const inn = ps.filter((u) => u.veh === v).length, out = ps.filter((u) => !u.dead && (u.alive || u.down) && u.veh !== v).length;
         if (inn && (!out || B.t - O.loadT > 40) && B.t - O.loadT > 12) { O.st = 'leave'; cmdSay('Экипаж в машине! БТР уходит к переправе — прикройте его.'); }
       }
       if (O.st === 'leave' && Math.hypot(v.pos.x - O.exit.x, v.pos.z - O.exit.z) < 18) { O.saved = ps.filter((u) => u.veh === v && u.alive).length; if (O.saved) { O.won = true; endBattle(true, 'Экипаж вывезен', true); return; } O.st = 'walk'; }
@@ -7827,6 +7943,39 @@ const OPS = {
     },
     map(O, c, X, Y) { let x = X(O.W.x), y = Y(O.W.z); c.strokeStyle = '#ffd34d'; c.lineWidth = 2; c.beginPath(); c.moveTo(x - 5, y - 5); c.lineTo(x + 5, y + 5); c.moveTo(x + 5, y - 5); c.lineTo(x - 5, y + 5); c.stroke(); x = X(O.exit.x); y = Y(O.exit.z); c.strokeStyle = '#7ff0ff'; c.beginPath(); c.arc(x, y, 7, 0, TAU); c.stroke(); },
     sum: (O) => 'Лётчиков спасено: ' + O.saved + ' из 2',
+  },
+  duel: {
+    name: 'Снайперская дуэль', open: true, mute: true, unit: duelUnit, draw: duelDraw, brief: 'По нашему рубежу работают снайперы. Высмотреть лёжки и снять всех. После выстрела меняйте место: по пристрелянной позиции второй раз не промахнутся.',
+    note: 'Вы, наблюдатель и трое бойцов в окопах. Блик прицела виден за пару секунд до выстрела, облачко пыли — сразу после. Кнопка «ПРИМАНКА»: боец поднимает каску, и снайпер может выдать себя.',
+    bonusT: 'не больше четырёх выстрелов на снайпера', bonus: (O) => STATS.shots - B.startShots <= 4 * O.foes.length,
+    roles: { svd: { n: 'СВД', w: ['svd', 'pya'], gren: 1, kits: 3 }, sv98: { n: 'СВ-98', w: ['sv98', 'pya'], gren: 1, kits: 3 }, vss: { n: 'ВСС «Винторез»', w: ['vss', 'svd', 'pya'], gren: 1, kits: 3 }, ksvk: { n: 'КСВК 12,7 мм', w: ['ksvk', 'pya'], gren: 1, kits: 3 } },
+    setup() {
+      const O = B.op; duelGeos(); B.wm = { name: 'Наш рубеж', h: [0, -1165], r: [0, -1500] }; O.yaw = 0; O.heat = 0; O.eshots = 0; O.baits = 0; O.baitT = 0; O.baitC = 0;
+      const X = [-46, -22, 24, 47], cls = ['rifle', 'sniper', 'medic', 'rifle'], list = X.map((x, i) => { const s = opCell(x, -1170 + (i % 2) * 4, 0, 'h', 0.95), u = makeUnit('h', cls[i], s.pos, 0); opPut(u, s); u.crouch = u.crouchT = 1; return u; });
+      O.spot = list[1]; opSquad(list, 'Рубеж'); for (const x of [-10, 12, 36, -34]) opCell(x, -1173, 0, 'h', 0.95);
+      const me = opCell(1, -1172, 0, 'h', 0.7); me.used = PL; O.me = me.pos; addCrate(3.5, -1168, 0.3, true);
+      O.hides = duelHides(O, 8 + 2 * O.diff); const g = { id: 'sn', team: 'r', name: 'Снайперы', members: [], static: true, order: 'hold' };
+      O.foes = []; for (let i = 0; i <= O.diff; i++) { const fr = O.hides.filter((h) => !h.used), h = fr[Math.floor(Math.random() * fr.length)]; if (!h) break; const u = makeUnit('r', 'sniper', h.pos, h.yaw); h.used = u; u.sn = { h, st: 'wait', t: 16 + i * 9 + rnd(0, 5), shots: 0 }; u.kits = 0; u.gren = 0; u.smokes = 0; u.vet = true; u.hp = 30; u.squad = g; g.members.push(u); O.foes.push(u); }
+      squads.push(g); O.baitM = opMesh(helmGeo, lamV, 0, 0, 0); O.baitM.visible = false;
+      return new V3(me.pos.x, 0, me.pos.z + 0.3);
+    },
+    start(O) { feed('Снайперов: ' + O.foes.length + '. Осмотрите стога, кусты и развалины перед рубежом', 'me'); },
+    shot(O, silent) { O.heat = Math.min(1, O.heat + (silent ? 0.16 : 0.42)); },
+    act: (O) => (O.baits < 4 && B.t > O.baitC && Math.hypot(PL.pos.x - O.me.x, PL.pos.z - O.me.z) < 70 && O.mine.some((m) => m.alive && !m.down) ? { t: 'ПРИМАНКА ×' + (4 - O.baits), go: () => duelBait(O) } : null),
+    tick(O, dt) {
+      const st = P.stance, g = P.moving * (P.sprint ? 0.5 : [0.26, 0.1, 0.04][st]) + (P.vault ? 0.5 : 0) + [0.085, 0, 0][st];
+      O.heat = clamp(O.heat + (O.vis ? g : -0.05) * dt - (g < 0.05 ? 0.055 : 0.02) * dt, 0, 1);
+      if (O.baitM.visible) { O.baitM.position.y = O.baitY + Math.sin(B.t * 2.3) * 0.06; if (O.baitHit && B.t > O.baitHit) { O.baitHit = 0; O.baitM.visible = false; SS.sfx('metal', 0.5); feed('Каску сбило! Снайпер выдал себя', 'me'); } else if (!O.baitHit && !(O.baitT > B.t)) { O.baitM.visible = false; feed('Не клюнул', 'bad'); } }
+      duelSay(O);
+    },
+    slow(O) {
+      O.vis = PL.alive && !B.veh && O.foes.some((u) => u.alive && u.state !== 'move' && duelSee(u, camera.position));
+      if (O.foes.every((u) => !u.alive)) { O.won = true; endBattle(true, 'Снайперы уничтожены', true); return; }
+      if (!O.mine.some((m) => m.alive)) endBattle(false, 'Рубеж потерян', true);
+    },
+    hud: (O) => '◆ Снайперов осталось: <b>' + O.foes.filter((u) => u.alive).length + '</b> · наших: ' + O.mine.filter((m) => m.alive).length + ' из ' + O.mine.length + '<br>' + opBar(Math.min(5, Math.ceil(O.heat * 5))),
+    map(O, c, X, Y) { if (O.rep && O.rep.t > B.t) { c.strokeStyle = '#ff7a5c'; c.lineWidth = 2; c.beginPath(); c.arc(X(O.rep.pos.x), Y(O.rep.pos.z), 8, 0, TAU); c.stroke(); } },
+    sum: (O) => 'Снайперов снято: ' + O.foes.filter((u) => !u.alive).length + ' из ' + O.foes.length + '<br>Выстрелов противника: ' + O.eshots,
   },
 };
 HOOK.ops = OPS;
@@ -8328,6 +8477,7 @@ HOOK.drawOverlay = function (o, W, H, D) {
       const r = 6 * D; o.strokeStyle = 'rgba(255,90,60,.95)'; o.lineWidth = 1.5 * D; o.beginPath(); o.moveTo(sc[0], sc[1] - r); o.lineTo(sc[0] + r, sc[1]); o.lineTo(sc[0], sc[1] + r); o.lineTo(sc[0] - r, sc[1]); o.closePath(); o.stroke();
       o.fillStyle = 'rgba(255,120,90,.95)'; o.font = (9 * D) + 'px sans-serif'; o.textAlign = 'center'; o.fillText((d.kind === 'fpv' ? 'FPV ' : 'БПЛА ') + Math.round(L) + ' м', sc[0], sc[1] - r - 3 * D);
     }
+    if (B.op && B.op.def.draw) B.op.def.draw(B.op, o, W, H, D);
     for (const [e, k] of TK[PL.team]) {
       if (!e.alive || B.t - k.t > 4 || e.isPlayer) continue;
       const head = aimPointOf(e, e.team === 'r' ? 'head' : 'head', new V3()); head.y += isBot(e) ? 0.45 : 0.3;
