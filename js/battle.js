@@ -1649,7 +1649,7 @@ HOOK.say = (t) => feed(t, 'bad');
 // переносной ПТРК: ракета по проводам идёт в точку прицела стрелка (игрок) или на цель (расчёт ИИ)
 function launchPtrk(org, dir, team, player, owner, tgt) {
   launchRocket(org, dir, team, player, player ? null : owner);
-  const r = rockets[rockets.length - 1]; r.atgm = { v: null, player, tgt: tgt || null, own: player ? null : owner, org: org.clone() }; r.v.setLength(70);
+  const r = rockets[rockets.length - 1]; r.atgm = { v: null, player, tgt: tgt || null, own: player ? null : owner, org: org.clone() }; r.v.setLength(70); atgmAlert(tgt);
   if (player) feed('ПТУР — пуск! Держите прицел на цели до попадания', 'me');
   else if (B.veh && tgt === B.veh.v) feed(B.veh.v.K.air ? 'По нам пуск ПТУР! Уходите на скорости!' : 'По нам пуск ПТУР! Дым и манёвр!', 'bad');
   else if (owner && isFriend(team) && Math.random() < 0.6) feed('Расчёт ПТРК: пуск по ' + (tgt && tgt.K ? tgt.K.name : 'огневой точке'), 'me');
@@ -1665,7 +1665,7 @@ function launchAtgm(v, player, tgt) {
   if (player) dir = new V3(0, 0, -1).applyQuaternion(camera.quaternion);
   else { const tp = tgt.pos.clone(); tp.y += 1.2; dir = tp.sub(org).normalize(); dir.y += 0.03; }
   launchRocket(org, dir, v.team, player, player ? null : gun);
-  const r = rockets[rockets.length - 1]; r.atgm = { v, player, tgt: tgt || null }; r.selfV = v; r.v.setLength(70);
+  const r = rockets[rockets.length - 1]; r.atgm = { v, player, tgt: tgt || null }; r.selfV = v; r.v.setLength(70); atgmAlert(tgt);
   v.atgm--; v.atgmT = B.t + rnd(9, 13);
   if (player) feed('ПТУР — пуск! Держите марку на цели до попадания (' + v.atgm + ' осталось)', 'me');
   else if (B.veh && tgt === B.veh.v) feed(B.veh.v.K.air ? 'По нам пуск ПТУР! Уходите на скорости!' : 'По нам пуск ПТУР! Дым и манёвр!', 'bad');
@@ -1673,6 +1673,8 @@ function launchAtgm(v, player, tgt) {
   return true;
 }
 const _aq = new V3();
+// экипаж ИИ заметил пуск — через полсекунды-секунду отстреливает «Тучу» (не всегда успевает)
+function atgmAlert(t) { if (t && t.K && t.alive && !t.K.air && t.smk > 0 && t.crew.drive && t.crew.drive !== PL && !(B.veh && B.veh.v === t) && Math.random() < 0.6) t.smkAt = B.t + rnd(0.4, 1.1); }
 function atgmStep(r, dt) {
   const A = r.atgm, v = A.v; let aim = null;
   const wire = v ? v.alive && VEH.includes(v) && r.p.distanceTo(v.pos) < 4000 : (A.player ? PL.alive && SS.curRifle().atgm : A.own && A.own.alive && !A.own.down) && r.p.distanceTo(A.org) < 2000;
@@ -1680,6 +1682,15 @@ function atgmStep(r, dt) {
   else if (wire && !v && A.tgt && (A.tgt.K ? A.tgt.alive : A.tgt.alive !== false)) { if (!(flying(A.tgt) && A.tgt.vel.length() > 14)) { aim = A.tgt.pos.clone(); aim.y += A.tgt.K ? 1.1 : 0.9; } }
   else if (wire && A.player && B.veh && B.veh.v === v && B.veh.seat === 'gun') { _aq.set(0, 0, -1).applyQuaternion(camera.quaternion); aim = camera.position.clone().addScaledVector(_aq, r.p.distanceTo(camera.position) + 70); }
   else if (wire && !A.player && v && v.crew.gun && v.crew.gun.alive && A.tgt && A.tgt.alive && !(flying(A.tgt) && A.tgt.vel.length() > 14)) { aim = A.tgt.pos.clone(); aim.y += 1.1; }
+  // ИИ-наводчик не видит цель (дым, складка) — держит последнюю точку, ракета уходит мимо сманеврировавшей машины
+  if (aim && !A.player && A.tgt) {
+    if ((A.vt = (A.vt || 0) - dt) <= 0) {
+      A.vt = 0.15; const o = v ? v.tur.getWorldPosition(new V3()) : A.org.clone(); if (!v) o.y += 0.2;
+      const hid = smokeBetween(o, aim) > 0.55 || !los(o, aim, v, A.tgt);
+      if (hid && !A.lost) { A.lost = aim.clone().add(_aq.set(gauss() * 2.4, Math.random() * 1.2, gauss() * 2.4)); } else if (!hid) A.lost = null;
+    }
+    if (A.lost) aim = A.lost.clone();
+  }
   const sp = lerp(70, 208, clamp(r.t / 0.7, 0, 1)), d = r.v.clone().normalize();
   if (aim && r.t > 0.25) { const want = aim.sub(r.p).normalize(), ang = d.angleTo(want), mx = 1.5 * dt; if (ang > 1e-5) d.lerp(want, Math.min(1, mx / ang)).normalize(); }
   else if (!aim) d.y -= 0.12 * dt;
@@ -6321,7 +6332,8 @@ const VSQ = [];
 function vehSmoke(v) {
   if (!v.alive || !(v.smk > 0) || B.t - (v.smkT || -99) < 4) return false;
   v.smkT = B.t; const n = Math.min(3, v.smk); v.smk -= n;
-  const ty = v.yaw + v.tur.rotation.y, mz = v.tur.localToWorld(new V3(0, 0.3, 0.4));
+  let ty = v.yaw + v.tur.rotation.y; const inc = rockets.find((q) => q.atgm && q.atgm.tgt === v); if (inc) ty = faceYaw(inc.p.x - v.pos.x, inc.p.z - v.pos.z);   // завеса — в сторону летящей ракеты
+  const mz = v.tur.localToWorld(new V3(0, 0.3, 0.4));
   for (let i = 0; i < n; i++) {
     const a = ty + (i - (n - 1) / 2) * 0.42 + gauss() * 0.04, d = rnd(27, 33);
     const x = v.pos.x - Math.sin(a) * d, z = v.pos.z - Math.cos(a) * d;
@@ -6334,7 +6346,7 @@ function vehSmoke(v) {
   else if (v.team === B.side && v.pos.distanceTo(PL.pos) < 300) feed(v.K.name + ' ставит дымовую завесу', 'me');
   return true;
 }
-function vsqTick() { for (let i = VSQ.length - 1; i >= 0; i--) if (B.t >= VSQ[i].t) { if (B.active) makeSmoke(VSQ[i].p, rnd(9, 12), rnd(50, 65), 9); VSQ.splice(i, 1); } }
+function vsqTick() { for (const v of VEH) if (v.smkAt && B.t > v.smkAt) { v.smkAt = 0; vehSmoke(v); } for (let i = VSQ.length - 1; i >= 0; i--) if (B.t >= VSQ[i].t) { if (B.active) makeSmoke(VSQ[i].p, rnd(9, 12), rnd(50, 65), 9); VSQ.splice(i, 1); } }
 // ИИ-экипаж после попадания: дым и задний ход из сектора огня
 function vehReact(v) {
   if (!v.alive || (B.veh && B.veh.v === v && B.veh.seat === 'drive')) return;
@@ -6349,7 +6361,7 @@ function vehDestroy(v, by, owner) {
   for (const u of [v.crew.drive, v.crew.gun, ...v.pass]) if (u && u !== PL && u.alive) {
     // кто-то успевает выскочить раненым
     vehDrop(v, u, Math.random() * 6);
-    if (Math.random() < 0.35) hurtHuman(u, rnd(30, 70), by, new V3(gauss(), 1, gauss()).normalize(), true); else hurtHuman(u, 500, by, new V3(gauss(), 1, gauss()).normalize(), true);
+    if (Math.random() < (v.pass.indexOf(u) >= 0 ? 0.55 : 0.3)) hurtHuman(u, rnd(30, 70), by, new V3(gauss(), 1, gauss()).normalize(), true); else hurtHuman(u, 500, by, new V3(gauss(), 1, gauss()).normalize(), true);
   }
   v.pass.length = 0; v.crew.drive = null; v.crew.gun = null;
   if (inside) { vehExit(true); hurtPlayer(v.K.mass > 10000 ? 150 : 120, c); }
@@ -6475,6 +6487,27 @@ function vehCrew(u, dt) {
 }
 /* --- водитель ИИ --- */
 // куда ехать: 'ride' — к рубежу спешивания (~150 м до точки), 'support' — огневая поддержка (~95 м), 'rtb' — на базу, 'wait' — стоять
+// рубеж спешивания: за складкой, откуда точку и подступы за ней не видно; гребней избегаем
+function rideSpot(v, tgt, nx, nz) {
+  if (v.rsT === tgt && v.rsP) return v.rsP;
+  let best = null, bs = 1e9; const e = new V3(tgt.x, terrainH(tgt.x, tgt.z) + 2, tgt.z), far = new V3(tgt.x - nx * 220, 0, tgt.z - nz * 220); far.y = terrainH(far.x, far.z) + 2.5;
+  for (let a = -5; a <= 5; a++) for (const R of [130, 165, 200, 240]) {
+    const an = a * 0.16, c = Math.cos(an), s = Math.sin(an), p = new V3(tgt.x + (nx * c - nz * s) * R, 0, tgt.z + (nx * s + nz * c) * R); clampArena(p, 10); p.y = terrainH(p.x, p.z);
+    if (Math.abs(p.z - SS.riverZ(p.x)) < 16 || covers.some((k) => Math.abs(k.c.x - p.x) < 9 && Math.abs(k.c.z - p.z) < 9)) continue;
+    const q = p.clone(); q.y += 2.4; const sc = (los(q, e, v, null) ? 60 : 0) + (los(q, far, v, null) ? 60 : 0) + R * 0.25 + Math.abs(a) * 6 + (p.y - e.y) * 1.2 + Math.random() * 12;
+    if (sc < bs) { bs = sc; best = p; }
+  }
+  v.rsT = tgt; v.rsP = best; return best;
+}
+// впереди гребень, за которым машина окажется на виду у точки: десант высаживается на обратном скате
+const _cr = [new V3(), new V3(), new V3()];
+function crestAhead(v) {
+  const t = v.rsT; if (!t || B.t < (v.crT || 0)) return false; v.crT = B.t + 0.4;
+  const d = Math.hypot(t.x - v.pos.x, t.z - v.pos.z); if (d > 290 || d < 60) return false;
+  const e = _cr[0].set(t.x, terrainH(t.x, t.z) + 2.2, t.z), c = _cr[1].set(v.pos.x, v.pos.y + 2.4, v.pos.z); if (los(c, e, v, null)) return true;   // уже на виду — дальше не ехать
+  const k = 38, x = v.pos.x - Math.sin(v.yaw) * k, z = v.pos.z - Math.cos(v.yaw) * k, h = terrainH(x, z);
+  return h > v.pos.y + 0.5 && los(_cr[2].set(x, h + 2.4, z), e, v, null);
+}
 function vehDest(v) {
   if (!ADVM() && v.cmd && B.ammoVeh && B.ammoVeh.v === v) { if (B.t > v.cmd.t) v.cmd = null; else return v.cmd.pos; }
   if (!ADVM()) return v.campV ? campVehDest(v) : null;
@@ -6486,8 +6519,10 @@ function vehDest(v) {
   if (v.cmd) { if (B.t > v.cmd.t) v.cmd = null; else return v.cmd.pos; }
   const tgt = advAttPos(v.team), own = B.pts.find((p) => p.pos === tgt), mine = own && own.own === v.team;
   const dx = base.x - tgt.x, dz = base.z - tgt.z, d = Math.hypot(dx, dz) || 1;
+  if (v.mode === 'support' && B.t < (v.supT || 0) && !mine) return null;   // пехота уходит вперёд, машина прикрывает из-за гребня
   const stop = v.mode === 'ride' ? (mine ? 45 : 150) : (mine ? 30 : 95) + (v.kind === 'tigr' ? 25 : 0);
   const lat = v.kind === 'tigr' ? 40 : v.kind === 'bmp' ? -45 : 0;
+  if (v.mode === 'ride' && !mine) { const q = rideSpot(v, tgt, dx / d, dz / d); if (q) return q; }
   const p = new V3(tgt.x + dx / d * stop - dz / d * lat, 0, tgt.z + dz / d * stop + dx / d * lat);
   if (B.t < v.ai.offT) { p.x += -dz / d * v.ai.off; p.z += dx / d * v.ai.off; }
   clampArena(p, 8); p.y = terrainH(p.x, p.z);
@@ -6536,12 +6571,13 @@ function motorTick() {
     } else if (g.ms === 'ride') {
       v.mode = 'ride';
       const contact = [...TK[g.team].values()].some((q) => B.t - q.t < 8 && Math.hypot(q.pos.x - v.pos.x, q.pos.z - v.pos.z) < 120);
-      const hot = v.hitT && B.t - v.hitT < 3;
-      if ((v.ai.arr && Math.abs(v.sp) < 2) || contact || hot || v.hp < v.K.hp * 0.5 || v.fire || v.sys.eng < 0.3 || !v.pass.some((m) => m.squad === g) || B.t - g.rideT > 180) {
+      const hot = (v.hitT && B.t - v.hitT < 3) || rockets.some((r) => r.atgm && r.atgm.tgt === v) || [...TK[g.team].entries()].some(([e, q]) => B.t - q.t < 8 && e.veh && e.veh.K && e.veh.K.atgm && Math.hypot(q.pos.x - v.pos.x, q.pos.z - v.pos.z) < 420);
+      if (!g.crest && crestAhead(v)) g.crest = true;
+      if ((v.ai.arr && Math.abs(v.sp) < 2) || g.crest || contact || hot || v.hp < v.K.hp * 0.5 || v.fire || v.sys.eng < 0.3 || !v.pass.some((m) => m.squad === g) || B.t - g.rideT > 180) {
         if (Math.abs(v.sp) > 3 && !v.fire && v.hp > v.K.hp * 0.3) { vehDrive(v, -1, 0, 0.1); continue; }   // сначала остановиться
         if ((contact || hot) && v.smk > 0) vehSmoke(v);
         let i = 0; for (const u of v.pass.slice()) if (u.squad === g) { v.pass.splice(v.pass.indexOf(u), 1); vehDismount(v, u, i++); }
-        g.ms = 'fight'; g.phase = 'deploy'; g.smoked = false; g.dropT = B.t; v.mode = 'support'; v.ai.t = 0;
+        g.ms = 'fight'; g.crest = false; g.phase = 'deploy'; g.smoked = false; g.dropT = B.t; v.rsT = null; v.supT = B.t + 25; v.mode = 'support'; v.ai.t = 0;
         if (me) feed(g.name + ': к машине! Спешились — ' + (contact || hot ? 'под огнём' : 'на рубеже'), 'me');
       }
     } else if (g.ms === 'fight') {
@@ -6574,7 +6610,7 @@ function vehEnter(v, seat) {
   seat = seat || (v.crew.drive && v.crew.drive.alive ? 'gun' : !v.crew.gun && v.crewed ? 'gun' : 'drive');
   const occ = v.crew[seat];
   if (occ && occ !== PL && occ.alive) { const other = seat === 'gun' ? 'drive' : 'gun'; if (!v.crew[other]) { v.crew[other] = occ; occ.seat = other; } else { occ.seat = 'pass'; v.pass.push(occ); } }
-  v.crew[seat] = PL; B.veh = { v, seat, thr: 0, str: 0, vz: 0, enterT: B.t }; DRN.vz = 0; v.idleT = 0; gunVis(v, seat !== 'gun');
+  v.plUsed = true; v.crew[seat] = PL; B.veh = { v, seat, thr: 0, str: 0, vz: 0, enterT: B.t }; DRN.vz = 0; v.idleT = 0; gunVis(v, seat !== 'gun');
   B.prevW = S.rifle; SS.setAim('hip'); P.stance = 0; P.lean = 0;
   if (seat === 'gun') { plGun(v); P.yaw = v.yaw + v.tur.rotation.y; P.pitch = 0; } else { P.yaw = v.yaw; P.pitch = -0.12; }
   v.lastYaw = v.yaw; v.lastP = vehGunPitchBase(v);
@@ -7193,6 +7229,7 @@ function vehTick(dt) {
         if ((v.smk || 0) < (v.K.smk || 0) && (v.smkR = (v.smkR || 0) + dt) > 8) { v.smkR = 0; v.smk++; }
       }
       const empty = !(B.veh && B.veh.v === v) && !Object.values(v.crew).some((u) => u && u.alive) && !v.pass.length;
+      if (!v.crewed && !v.K.air && B.match && B.match.phase === 'live' && v.team === B.side && !v.plUsed && B.match.role !== 'driver' && (v.waitT = (v.waitT || 0) + dt) > 90 && PL.pos.distanceTo(v.pos) > 40) { v.crewed = true; feed(v.K.name + ' с базы: экипаж назначен, выдвигается', 'me'); }
       if (empty && v.crewed && Math.hypot(v.pos.x - base.x, v.pos.z - base.z) < 45 && (v.crewT += dt) > 20) { v.crewT = 0; vehCrewAdd(v, 'drive'); vehCrewAdd(v, 'gun'); }
       if (empty && Math.hypot(v.pos.x - v.home.pos.x, v.pos.z - v.home.pos.z) > 60 && !friendNear(v.team, v.pos, 60)) { if ((v.idleT += dt) > 150) { vehRemove(v); v.respawn = true; v.respT = B.t; } } else v.idleT = 0;
     }
