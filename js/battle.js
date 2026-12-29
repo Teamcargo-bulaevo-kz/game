@@ -1070,6 +1070,7 @@ function throwSmoke(u, at) {
 function boom(dist, power) {
   const AC = SS.getAC(); if (!AC) return;
   const t = AC.currentTime + dist / 343, v = clamp(60 * power / (dist + 40), 0.05, 1.2);
+  { const R = SS.SND.pick('bigf'); if (R) SS.playBuf(R.b, t, 2.2 * v, 0.4 + Math.random() * 0.12, clamp(9000 / (1 + dist / 90), 500, 9000), 0.5, { off: R.off, bus: SS.getGun(), gun: dist < 200 }); }   // раскат взрыва — запись, замедленная вдвое
   SS.noiseHit(t, 1.6 + power * 0.4, 'lowpass', 180 + 200 / (1 + dist / 100), v, 0, 0.9);
   SS.tone(t, 52, 1.1, v * 0.95, 'sine', 24);
   if (dist < 180) { SS.noiseHit(t, 0.12, 'highpass', 1200, v * 0.75); SS.noiseHit(t + 0.02, 0.5, 'bandpass', 2400, v * 0.25, 1.5); }
@@ -1085,7 +1086,7 @@ function mortarThump(dist) { const AC = SS.getAC(); if (!AC) return; const t = A
 /* ================= сообщения ================= */
 let lastFeed = '';
 function feed(text, cls) {
-  if (text === lastFeed) return; lastFeed = text; if (window.__fl) window.__fl.push(text);
+  if (text === lastFeed) return; lastFeed = text; if (window.__fl) window.__fl.push(text); if (SS.VOICE) SS.VOICE.onFeed(text);
   const f = $('feed'); const d = document.createElement('div'); d.textContent = text; if (cls) d.className = cls;
   f.insertBefore(d, f.firstChild);
   while (f.children.length > 2) f.removeChild(f.lastChild);
@@ -1323,7 +1324,7 @@ function hurtPlayer(dmg, from, zone) {
   dmg *= dmgK(PL.team);
   if (!PL.alive || !B.active || (B.match && (PL.protT > B.t || B.match.phase !== 'live'))) return;
   if (PL.downed) { PL.hp = 0; playerDie(); return; }
-  PL.hp -= dmg; PL.lastHit = B.t; SS.suppress(0.5);
+  PL.hp -= dmg; PL.lastHit = B.t; SS.suppress(0.5); { const AC = SS.getAC(), R = AC && SS.SND.pick('body'); if (R) SS.playBuf(R.b, AC.currentTime, 0.9, 0.9 + Math.random() * 0.15, null, 0, { off: R.off, gun: true }); }
   // кровотечение (как в Squad): идёт, пока не перевяжешься или не перевяжет санитар
   if (!PL.robot && PL.hp > 0) {
     // куда попало: пуля — в свою часть тела, осколки — по 1–3 частям (чаще ноги и корпус)
@@ -1968,7 +1969,11 @@ const defTeam = () => (B.scen === 'att' ? 'r' : 'h');
 /* ================= командир: квадраты, приказы ================= */
 const GCOL = 'АБВГДЕЖЗИКЛМНОПРСТУФХЦЧШЭЮЯ';
 function grid(p) { const c = clamp(Math.floor((p.x + 1000) / 100), 0, GCOL.length - 1), r = Math.floor((-p.z + 600) / 100) + 1; return GCOL[c] + '-' + r; }
-const vSay = () => {};  // голоса ИИ отключены по просьбе игрока
+// реплики бойцов рядом (js/voice.js); громкость и отключение — «Голоса и рация» в настройках
+const VO = () => SS.VOICE;
+const vSay = (text, u) => { const V = VO(); if (!V || (u && isBot(u))) return;
+  if (/Санитар|зацепило|Ранен!/.test(text)) V.shout('hurt', u, { cd: 9 }); else if (/^Граната/.test(text)) V.shout('gren', u, { cd: 8 });
+  else if (/^Готов|один!/.test(text)) V.shout('kill', V.near(45), { cd: 10, delay: 0.45 }); };
 function cmdSay(text) {
   vSay(text.replace(/кв\. ([А-Я])-(\d+)/g, 'квадрат $1 $2').replace(/\(.*?\)/g, ''), null, { force: true, rate: 1.22 });
   feed((B.side === 'r' ? 'Штаб: ' : 'Командир: ') + text, 'cmd');
@@ -2024,6 +2029,7 @@ const grenGeo = new THREE.SphereGeometry(0.05, 8, 6), grenMat = new THREE.MeshLa
 function throwGrenade(from, vel, team, byPlayer, owner) {
   const m = new THREE.Mesh(grenGeo, grenMat); m.position.copy(from); scene.add(m);
   grenades.push({ p: from.clone(), v: vel.clone(), t: 0, fuse: rnd(3.0, 3.8), team, byPlayer, owner, mesh: m });
+  if (VO()) { if (byPlayer) VO().shout('mygren', null, { cd: 12 }); else if (owner && !isBot(owner)) VO().shout('gren', isFriend(team) ? owner : VO().near(22), { cd: 8, r: 30 }); }
 }
 function lobVel(from, to, t) { return new V3((to.x - from.x) / t, (to.y - from.y + 0.5 * 9.8 * t * t) / t, (to.z - from.z) / t); }
 function updateGrenades(dt) {
@@ -2271,7 +2277,7 @@ function know(u, e, amount) {
   if (!e || !e.alive || !u.aw || (e.isPlayer ? PL.team : e.team) === u.team) return;   // огонь своих (рикошет, промах) не делает своего врагом
   const c = Math.min(2, (u.aw.get(e) || 0) + amount);
   u.aw.set(e, c);
-  if (c >= 1) share(u.team, e, u);
+  if (c >= 1) { if (c - amount < 1 && VO() && !isBot(u) && u !== PL && u.pos) { const d = (e.isPlayer ? PL.pos : e.pos).distanceTo(u.pos); if (d < 160) VO().shout('contact', u, { cd: 14, r: 50 }); } share(u.team, e, u); }
 }
 const _pe = new V3(), _pt = new V3();
 function perceive(u, dt) {
@@ -2431,7 +2437,7 @@ function npcFireAt(u, tp, vel, spreadMrad, tracer, org) {
   flashFX(org, wp.g > 10);
   if (Math.random() < 0.22 && Math.abs(org.x - camera.position.x) + Math.abs(org.z - camera.position.z) < 60) SS.fxPuff(org, 0xd8d4cc, 0.1, 0.55, 0.8, dir.clone().multiplyScalar(1.5), 0.25);
   u.kick = 1; u.mag--; u.firedT = B.t;
-  SS.sndShotFar(org.distanceTo(camera.position), wp.g > 10 || u.cls === 'mg', isBot(u));
+  SS.sndShotFar(org.distanceTo(camera.position), wp.g > 10 || u.cls === 'mg', isBot(u), org);
 }
 function launchAt(u, tgtPoint, D, spread) {
   const org = u.rig.pod ? u.rig.pod.localToWorld(new V3(0, 0.05, -0.35)) : muzzle(u, new V3()).addScaledVector(_v.set(-Math.sin(u.yaw), 0, -Math.cos(u.yaw)), 0.5);
@@ -2547,7 +2553,7 @@ function doHeal(u, dt) {
     else if (!pt.isPlayer && !pt.alive && ADVM()) { /* поздно: не поднять — боец возродится */ }
     else if (!pt.isPlayer && !pt.alive) { pt.stab = true; if (isFriend(pt.team)) feed(clsName(u.cls) + ' остановил кровь (' + clsName(pt.cls) + '). Тащите его в медпункт', 'me'); }
     else if (pt.isPlayer) { PL.hp = Math.min(100, PL.hp + amt); medicTreat(); PL.calledMedic = false; feed(clsName(u.cls) + ' перевязал вас: +' + amt, 'me'); }
-    else { pt.hp = Math.min(100, pt.hp + amt); if (pt.squad === PL.squad || Math.random() < 0.3) feed(clsName(u.cls) + ' перевязал бойца (' + clsName(pt.cls) + ')'); }
+    else { pt.hp = Math.min(100, pt.hp + amt); if (VO()) VO().shout('medic', u, { cd: 16, r: 22 }); if (pt.squad === PL.squad || Math.random() < 0.3) feed(clsName(u.cls) + ' перевязал бойца (' + clsName(pt.cls) + ')'); }
     pt.healer = null; u.patient = null; u.state = 'pos';
     if (u.home) sendTo(u, u.home, 0.5);
   }
@@ -2728,6 +2734,13 @@ function updateHuman(u, dt) {
     u.cool = u.burst > 0 ? 60 / u.wp.rpm : (cqb ? rnd(0.12, 0.3) : rnd(0.25, 0.55)) * (u.cls === 'mg' ? 1.2 : 1);
   }
 }
+// шаги ближайшего бегущего бойца: слышно, с какой стороны; чужой — чуть громче
+function stepsTick(dt) {
+  B.fsT = (B.fsT || 0) - dt; if (B.fsT > 0 || !PL.alive || B.veh || !SS.getAC()) return; B.fsT = 0.25;
+  gridQuery(PL.pos, PL.pos, 16, _sep); let b = null, bd = 16;
+  for (const u of _sep) { if (!u.alive || u.veh || u.chute || isBot(u) || u.state !== 'move') continue; const d = u.pos.distanceTo(PL.pos) * (u.team === PL.team ? 1 : 0.7); if (d < bd) { bd = d; b = u; } }
+  if (!b) return; B.fsT = b.run ? 0.35 : 0.48; SS.stepSnd(b.run ? 1 : 0, 1.3 * Math.pow(1 - bd / 16, 1.5), SS.panOf(b.pos));
+}
 // боец и игрок не стоят в одной точке: подвижный боец отступает, расчёт у станка — на месте, обходит игрок
 function plSep(dt) {
   if (!PL.alive || PL.downed || PL.robot || B.veh || HOOK.chute || B.mounted || B.mortarMode || P.jy > 0.6) return;
@@ -2782,7 +2795,7 @@ function hmgCrew(u, dt) {
   dir.x += gauss() * spr; dir.y += gauss() * spr; dir.normalize();
   SS.spawnBullet({ team: 'h', rf: n.wp, origin: muz, dir, mv: n.wp.mv, tracer: S.tracers ? 0xff5a26 : 0, owner: u, dt: 0.003 });
   flashFX(muz, true); u.firedT = B.t; n.firedT = B.t;
-  SS.sndShotFar(muz.distanceTo(camera.position), true, false);
+  SS.sndShotFar(muz.distanceTo(camera.position), true, false, muz);
   u.burst--; u.cool = u.burst > 0 ? 60 / n.wp.rpm : rnd(0.8, 1.6);
 }
 
@@ -3525,7 +3538,7 @@ function fearStep(u, dt) {
   if (!cq && u.supp > 2.2 && !u.spot && !sheltered(u.pos) && B.t > (u.hideT || 0)) {
     u.hideT = B.t + rnd(5, 8);
     const sp = nearCover(u, ordered ? 15 : 35, th);
-    if (sp) { sendTo(u, sp, 0, null, true); u.run = true; if (isFriend(u.team) && (u.squad === PL.squad || Math.random() < 0.12)) feed((u.squad === PL.squad ? 'Тройка: ' : '') + clsName(u.cls) + ': ' + pickR(['прижали! В укрытие!', 'меня кроют — меняю позицию!', 'плотный огонь, ухожу!'])); return true; }
+    if (sp) { sendTo(u, sp, 0, null, true); u.run = true; if (isFriend(u.team) && VO()) VO().shout('supp', u, { cd: 20, r: 35 }); if (isFriend(u.team) && (u.squad === PL.squad || Math.random() < 0.12)) feed((u.squad === PL.squad ? 'Тройка: ' : '') + clsName(u.cls) + ': ' + pickR(['прижали! В укрытие!', 'меня кроют — меняю позицию!', 'плотный огонь, ухожу!'])); return true; }
     // укрытия нет — лечь и вести огонь лёжа
     u.prone = true; u.proneT = B.t + rnd(7, 12); u.state = 'pos'; u.dest = null; if (isFriend(u.team) && u.squad === PL.squad && Math.random() < 0.4) feed('Тройка: ' + clsName(u.cls) + ' — залёг!'); return false;
   }
@@ -3594,6 +3607,7 @@ function rescueTick() {
     let to = sp ? sp.pos.clone() : d.pos.clone().addScaledVector(dir, -22);
     if (sp && sp.pos.distanceTo(th) < d.pos.distanceTo(th) - 3) to = d.pos.clone().addScaledVector(dir, -22);
     carrier.carry = d; d.carrier = carrier; d.carryTo = to; d.carryT0 = B.t; if (carrier.spot) { carrier.spot.used = null; carrier.spot = null; } carrier.state = 'carry'; carrier.target = null;
+    if (isFriend(d.team) && VO()) VO().shout(thrower && Math.random() < 0.4 ? 'smoke' : 'drag', carrier, { cd: 14 });
     if (isFriend(d.team) && (d.squad === PL.squad || carrier.squad === PL.squad || Math.random() < 0.4)) feed(clsName(carrier.cls) + ': ' + (thrower ? 'дым! ' : '') + 'прикрой — вытаскиваю раненого (' + clsName(d.cls) + ')!', 'me');
   }
 }
@@ -3866,6 +3880,7 @@ const MUI = {};
   MUI.board.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); MUI.board.hidden = true; });
 })();
 function mPop(text, cls) {
+  if (VO()) VO().onFeed(text);
   const d = document.createElement('div'); d.className = 'mp ' + (cls || ''); d.textContent = text; MUI.pop.appendChild(d); MUI.pop.hidden = false;
   while (MUI.pop.children.length > 4) MUI.pop.removeChild(MUI.pop.firstChild);
   setTimeout(() => { if (d.parentNode) d.parentNode.removeChild(d); }, 2600);
@@ -4862,7 +4877,7 @@ function powTick() {
     let mates = 0; for (const m of units) if (m !== u && m.alive && !m.down && m.team === u.team && m.pos.distanceTo(u.pos) < 70) mates++;
     if (mates > 0) continue;
     const ownN = units.filter((m) => m.alive && m.team === PL.team && m.pos.distanceTo(u.pos) < 60).length + 1;
-    if (Math.random() < 0.06 * ownN * (u.hp < 40 ? 2 : 1)) { u.surrendered = true; u.target = null; u.state = 'hold'; u.dest = null; feed(clsName(u.cls) + ' противника бросил оружие и поднял руки! Подойдите — «В ПЛЕН»', 'me'); }
+    if (Math.random() < 0.06 * ownN * (u.hp < 40 ? 2 : 1)) { u.surrendered = true; u.target = null; u.state = 'hold'; u.dest = null; if (VO()) VO().shout('giveup', u, { cd: 4, gap: 0 }); feed(clsName(u.cls) + ' противника бросил оружие и поднял руки! Подойдите — «В ПЛЕН»', 'me'); }
   }
 }
 // подносчик: по запросу ближайший свободный боец бежит от ящика к игроку и ставит ящик БК
@@ -5473,7 +5488,7 @@ function squadCmd(c) {
   const al = sq.members.filter((m) => m.alive);
   al.forEach((m) => { m.orderT = 0; });
   if (!al.length) { feed('В тройке никого не осталось', 'bad'); return; }
-  sq.order = c; sq.orderT = B.t + 25;
+  sq.order = c; sq.orderT = B.t + 25; if (VO()) VO().order(c);
   if (c === 'fire') {
     if (!LRF.pt || LRF.t <= 0) { feed('Наведите бинокль и измерьте дальность — это точка огня'); sq.order = 'hold'; return; }
     sq.firePt = LRF.pt.clone(); feed('Тройка: принял, огонь по точке ' + Math.round(LRF.pt.distanceTo(PL.pos)) + ' м', 'me');
@@ -6288,7 +6303,7 @@ function vehBlast(pt, power, opts) {
       sysHit(v, zone, 0.45 + Math.random() * 0.35);
       vehSpall(v, K.air ? 0.25 : K.mass > 10000 ? 0.4 : 0.7, K.air ? 45 : K.mass > 10000 ? 70 : 110, by, own, zone);
       if (by === 'player') feed('Попадание в ' + VZN[zone] + ' — ' + v.K.name + (k < 0.8 ? ' (лоб держит)' : k > 1.1 ? ' — уязвимое место!' : ''), 'me');
-      if (B.veh && B.veh.v === v) feed('Попадание в ' + VZN[zone] + '!', 'bad');
+      if (B.veh && B.veh.v === v) { feed('Попадание в ' + VZN[zone] + '!', 'bad'); const AC = SS.getAC(), R = AC && SS.SND.pick('metal'); if (R) SS.playBuf(R.b, AC.currentTime, 1.1, 0.75 + Math.random() * 0.2, null, 0.2, { off: R.off, bus: SS.getGun(), gun: true }); if (v.K.air && VO()) VO().radio('helidmg', { cd: 15, gap: 1 }); }
       vehDamage(v, dmg, by, own);
       vehReact(v);
       if (v.alive && v.hp < K.hp * 0.3 && Math.random() < 0.45 && !v.fire) { v.fire = B.t; if (B.veh && B.veh.v === v) feed('ПОЖАР в машине! Покиньте её!', 'bad'); }
@@ -6454,7 +6469,7 @@ function vehCrew(u, dt) {
   const spr = 0.0018 * (1 + D / 850) + 0.003 * Math.abs(v.sp) / 10 * (1 - (K.stab || 0)) + Math.abs(v.sus.pv) * 0.012 * (1 - (K.stab || 0));
   dir.x += gauss() * spr; dir.y += gauss() * spr; dir.normalize();
   SS.spawnBullet({ team: T, rf: v.wp, origin: muz, dir, mv: v.wp.mv, tracer: S.tracers && (v.gunW !== 'pkt' || u.burst % 3 === 0) ? 0xff5a26 : 0, owner: u, dt: 0.003 });
-  flashFX(muz, true); u.firedT = B.t; SS.sndShotFar(muz.distanceTo(camera.position), true, false);
+  flashFX(muz, true); u.firedT = B.t; SS.sndShotFar(muz.distanceTo(camera.position), true, false, muz);
   u.burst--; u.cool = u.burst > 0 ? 60 / v.wp.rpm : rnd(0.7, 1.4);
   v.am[v.gunW]--; if (--v.mag[v.gunW] <= 0) { v.relT = v.wp.rel || 7; u.burst = 0; }
 }
@@ -7518,7 +7533,7 @@ function stopBattle() {
 function endBattle(win, why, final) {
   if (B.over) return;
   if (final && win) { const mine = units.filter((u) => u.team === B.side); B.capOK = mine.filter((u) => u.alive).length > mine.length / 2; }
-  if (final) { B.over = true; HOOK.over = true; }
+  if (final) { B.over = true; HOOK.over = true; if (VO()) VO().radio(win ? 'win' : 'lose', { force: true, cd: 5 }); }
   const shots = STATS.shots - B.startShots;
   const mm = Math.floor(B.t / 60), ss = Math.round(B.t % 60);
   const hAll = units.filter((u) => u.team === 'h').length, rAll = units.filter((u) => u.team === 'r').length;
@@ -7579,7 +7594,7 @@ HOOK.update = function (dt, sdt) {
   PL.pos.set(P.x, gy, P.z);
   PL.right.set(Math.cos(P.yaw), 0, -Math.sin(P.yaw));
   PL.crouch = P.stance > 0 ? 1 : 0;
-  gridBuild(); plSep(sdt);
+  gridBuild(); plSep(sdt); stepsTick(sdt);
   if (!B.over) {
     B.brainT -= sdt;
     if (B.brainT <= 0) { B.brainT = 1.5; computeLoads(); if (B.match) { if (B.match.phase === 'live') { brainAttack('h'); brainAttack('r'); if (B.match.mode === 'adv') { flareTick(); sapperTick(); } } } else { if (WALL()) { brainAttack('h'); brainAttack('r'); } else { brainAttack(attTeam()); brainDefend(defTeam()); } boundTick(); reconTick(); crewTick(); guardTick(); support(); commander(); if (B.pvp) sapperTick(); } staffTick('h'); staffTick('r'); }

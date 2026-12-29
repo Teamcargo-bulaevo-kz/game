@@ -281,7 +281,7 @@ const QUALITY = {
 
 /* ---------------- настройки ---------------- */
 const ROBOTS_ON = false;   // роботы временно скрыты: код на месте, в меню и боях не используются
-const DEF = { gmode: 'range', teamN: 6, nH: 18, nR: 6, scen: 'def', role: 'rifle', dynres: true, sharp: true, fxaa: false, aiVeh: true, side: 'h', vibro: true, assist: true, rifle: 0, weather: 'clear', wind: 'moderate', mode: 'train', tracers: true, bcam: false, sound: true, mortars: true, foe: 'bot', dmgE: 5, dmgF: 5, sens: 1, sensS: 1, gyro: 'off', gyroS: 1, gyroInv: false, vol: 0.85, fov: 65, labels: true, shake: true, fps: false, cap30: false, quality: IS_TOUCH ? 'mid' : 'high', scopes: {} };
+const DEF = { gmode: 'range', teamN: 6, nH: 18, nR: 6, scen: 'def', role: 'rifle', dynres: true, sharp: true, fxaa: false, aiVeh: true, side: 'h', vibro: true, assist: true, rifle: 0, weather: 'clear', wind: 'moderate', mode: 'train', tracers: true, bcam: false, sound: true, mortars: true, foe: 'bot', dmgE: 5, dmgF: 5, sens: 1, sensS: 1, gyro: 'off', gyroS: 1, gyroInv: false, vol: 0.85, voc: 0.8, fov: 65, labels: true, shake: true, fps: false, cap30: false, quality: IS_TOUCH ? 'mid' : 'high', scopes: {} };
 let S = Object.assign({}, DEF);
 try { const raw = localStorage.getItem('stepSniper'); if (raw) S = Object.assign({}, DEF, JSON.parse(raw)); } catch (e) { /* нет хранилища */ }
 if (!(S.rifle >= 0 && S.rifle < RIFLES.length)) S.rifle = 0;
@@ -1836,7 +1836,7 @@ function syncPS(cam) {
 }
 
 /* ---------------- звук (синтез WebAudio) ---------------- */
-let AC = null, noiseBuf = null, windGain = null, rainGain = null, rumbleGain = null, OUT = null, MASTER = null, MUFF = null, REV = null, REVIN = null, voices = 0;
+let AC = null, GUN = null, noiseBuf = null, windGain = null, rainGain = null, rumbleGain = null, OUT = null, MASTER = null, MUFF = null, REV = null, REVIN = null, voices = 0;
 const MAXV = IS_TOUCH ? 18 : 32;
 function audioInit() {
   if (!S.sound) return;
@@ -1846,7 +1846,10 @@ function audioInit() {
       try { AC = new ACtx({ latencyHint: 'balanced' }); } catch (e) { AC = new ACtx(); }
       // общий компрессор: без хрипа и перегрузки, когда стреляют все сразу
       OUT = AC.createDynamicsCompressor(); OUT.threshold.value = -18; OUT.knee.value = 12; OUT.ratio.value = 6; OUT.attack.value = 0.004; OUT.release.value = 0.2;
-      MASTER = AC.createGain(); MASTER.gain.value = (S.vol != null ? S.vol : 0.85) * 1.35; MUFF = AC.createBiquadFilter(); MUFF.type = 'lowpass'; MUFF.frequency.value = 20000; OUT.connect(MUFF); MUFF.connect(MASTER); MASTER.connect(AC.destination);
+      MASTER = AC.createGain(); MASTER.gain.value = (S.vol != null ? S.vol : 0.85) * 1.35; MUFF = AC.createBiquadFilter(); MUFF.type = 'lowpass'; MUFF.frequency.value = 20000; OUT.connect(MUFF); MUFF.connect(MASTER);
+      // выстрелы и взрывы — отдельной шиной мимо общего компрессора: он прижимал их к громкости шагов; на выходе ограничитель от хрипа
+      GUN = AC.createDynamicsCompressor(); GUN.threshold.value = -9; GUN.knee.value = 6; GUN.ratio.value = 7; GUN.attack.value = 0.003; GUN.release.value = 0.09; GUN.connect(MUFF);
+      { const lim = AC.createDynamicsCompressor(); lim.threshold.value = -3; lim.knee.value = 0; lim.ratio.value = 20; lim.attack.value = 0.001; lim.release.value = 0.06; const tr = AC.createGain(); tr.gain.value = 0.92; MASTER.connect(lim); lim.connect(tr); tr.connect(AC.destination); }
       noiseBuf = AC.createBuffer(1, AC.sampleRate * 2, AC.sampleRate);
       const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
       const mk = (type, f, q) => { const src = AC.createBufferSource(); src.buffer = noiseBuf; src.loop = true; const fl = AC.createBiquadFilter(); fl.type = type; fl.frequency.value = f; fl.Q.value = q; const g = AC.createGain(); g.gain.value = 0; src.connect(fl); fl.connect(g); g.connect(OUT); src.start(); return g; };
@@ -1856,10 +1859,31 @@ function audioInit() {
         REV.buffer = ir; }
       REVIN = AC.createGain(); REVIN.gain.value = 0.55; REVIN.connect(REV); REV.connect(OUT);
       windGain = mk('bandpass', 420, 0.6); rainGain = mk('highpass', 2500, 0.5); rumbleGain = mk('lowpass', 75, 0.7);
+      SND.load();
       document.addEventListener('visibilitychange', () => { if (!AC) return; if (document.hidden) AC.suspend(); else AC.resume(); });
     } else if (AC.state === 'suspended') AC.resume();
   } catch (e) { AC = null; }
 }
+// записанные звуки (js/sounds.js, всё CC0): грузятся после первого касания, до готовности играет синтез
+const SND = { st: 0, raw: null, dec: {}, wait: {},
+  load() {
+    if (this.st) return; this.st = 1;
+    const go = () => { this.raw = window.SND_DATA || {}; this.st = 2; const q = Object.keys(this.raw).filter((k) => !k.startsWith('v_')); this.all = q.reduce((a, k) => a.then(() => this.get(k)), Promise.resolve()); };
+    if (window.SND_DATA) { go(); return; }
+    const e = document.createElement('script'); e.src = 'js/sounds.js'; e.onload = go; e.onerror = () => { this.st = 3; }; document.head.appendChild(e);
+  },
+  // расшифровка одного звука; голоса — по первому требованию, чтобы не занимать память
+  get(k) {
+    if (this.dec[k]) return Promise.resolve(this.dec[k]); if (this.wait[k]) return this.wait[k];
+    const b = this.raw && this.raw[k]; if (!b || !AC) return Promise.resolve(null);
+    const bin = atob(b), u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
+    return (this.wait[k] = new Promise((ok) => { const bad = () => ok(null); try { const pr = AC.decodeAudioData(u.buffer, (buf) => {
+      const d = buf.getChannelData(0); let i = 0; while (i < d.length && Math.abs(d[i]) < 0.02) i++;   // тишину кодека в начале срезаем: выстрел без задержки
+      delete this.wait[k]; if (!k.startsWith('v_')) this.raw[k] = null; ok(this.dec[k] = { b: buf, off: Math.max(0, i / buf.sampleRate - 0.002) }); }, bad); if (pr && pr.catch) pr.catch(bad); } catch (e) { bad(); } }));
+  },
+  pick(k) { let n = 0; while (this.dec[k + n]) n++; if (!n) return null; let i = (Math.random() * n) | 0; if (n > 1 && i === this['l_' + k]) i = (i + 1) % n; this['l_' + k] = i; return this.dec[k + i]; },
+  async ready() { while (this.st < 2) await new Promise((r) => setTimeout(r, 20)); await this.all; },
+};
 // ограничение голосов: тихие звуки отбрасываются первыми, чтобы не было заиканий
 function voiceOk(gain) { if (voices >= MAXV || (voices > MAXV * 0.6 && gain < 0.12)) return false; voices++; return true; }
 function noiseHit(t0, dur, type, f, gain, q, rev) {
@@ -1916,18 +1940,29 @@ function shotBuf(kind) {
   if (!SBUF[kind]) SBUF[kind] = [0, 1, 2].map((k) => synthShot(SHOTK[kind], k + kind.length * 31));
   const a = SBUF[kind]; return a[(Math.random() * a.length) | 0];
 }
-function playBuf(buf, t, gain, rate, lpF, rev) {
-  if (!voiceOk(gain)) return;
+// o: { off — начало в буфере, bus — шина, pan — сторона −1…1, gun — выстрел: не отбрасывать }
+function playBuf(buf, t, gain, rate, lpF, rev, o) {
+  o = o || {}; if (o.gun && voices < MAXV * 1.6) voices++; else if (!voiceOk(gain)) return;
   const s = AC.createBufferSource(); s.buffer = buf; s.playbackRate.value = rate || 1; let node = s;
   if (lpF && lpF < 16000) { const f = AC.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = lpF; s.connect(f); node = f; }
-  const gg = AC.createGain(); gg.gain.value = gain; node.connect(gg); gg.connect(OUT);
+  const gg = AC.createGain(); gg.gain.value = gain; node.connect(gg);
+  if (o.pan && AC.createStereoPanner) { const pn = AC.createStereoPanner(); pn.pan.value = clamp(o.pan, -0.85, 0.85); gg.connect(pn); pn.connect(o.bus || OUT); } else gg.connect(o.bus || OUT);
   if (rev && REVIN) { const sg = AC.createGain(); sg.gain.value = rev; gg.connect(sg); sg.connect(REVIN); }
-  s.onended = () => { voices--; }; s.start(t);
+  s.onended = () => { voices--; }; s.start(t, o.off || 0); return { s, gg };
 }
+// откуда слышно: сторона относительно взгляда
+const panOf = (p) => { if (!p) return 0; const dx = p.x - camera.position.x, dz = p.z - camera.position.z, d = Math.hypot(dx, dz); return d < 1 ? 0 : (dx * Math.cos(P.yaw) - dz * Math.sin(P.yaw)) / d * 0.75; };
+const RECK = { ak: 'ak', mg: 'mg', sniper: 'sniper', big: 'big', silent: 'silent', pistol: 'pistol', shotgun: 'shotgun' };
+const OWNS = [];
 const shotKind = (rf, heavy, robot) => (rf ? (rf.silent ? 'silent' : rf.type === 'rocket' ? 'rocket' : rf.org === 'BOT' ? (rf.id === 'rmg' ? 'robotmg' : 'robot') : rf.g > 40 ? 'big' : rf.type === 'sniper' ? 'sniper' : rf.id === 'pkm' || rf.id === 'rpk' ? 'mg' : 'ak') : robot ? (heavy ? 'robotmg' : 'robot') : heavy ? 'mg' : 'ak');
 function sndShot(power, auto) {
   if (!AC || !S.sound) return; const t = AC.currentTime, rf = curRifle(), kind = shotKind(rf);
-  playBuf(shotBuf(kind), t, 1.5 * power, 0.96 + Math.random() * 0.08, null, kind === 'silent' ? 0.1 : 0.55);
+  const rk = rf.id === 'pya' ? 'pistol' : rf.id === 'saiga' ? 'shotgun' : RECK[kind], R = rk && SND.pick(rk);
+  if (R) {   // запись; в очереди хвосты прошлых выстрелов быстро уходят — каждый выстрел слышен отдельно
+    while (OWNS.length > 1) { const o = OWNS.shift(); o.gg.gain.setTargetAtTime(0, t, 0.05); }
+    const h = playBuf(R.b, t, (kind === 'silent' ? 0.6 : 2.5) * (0.55 + power * 0.5), (rf.id === 'ak' || rf.id === 'rpk' ? 1.04 : rf.id === 'm4' ? 1.1 : kind === 'big' ? 0.86 : 0.98) * (0.97 + Math.random() * 0.06), null, kind === 'silent' ? 0.05 : 0.4, { off: R.off, bus: GUN, gun: true });
+    if (h && auto) OWNS.push(h);
+  } else playBuf(shotBuf(kind), t, 1.5 * power, 0.96 + Math.random() * 0.08, null, kind === 'silent' ? 0.1 : 0.55, { bus: GUN, gun: true });
   if (rf.type !== 'rocket' && rf.type !== 'sniper') sfx('mech', 0.22);
   if (rf.type !== 'rocket' && Math.random() < (auto ? 0.4 : 0.9)) sfx('shell' + ((Math.random() * 3) | 0), 0.3, 0.32 + Math.random() * 0.2);
 }
@@ -1944,12 +1979,14 @@ function sndShotOld(power, auto) {
   if (rf.type !== 'rocket' && Math.random() < (auto ? 0.4 : 0.9)) { const tc = t + 0.38 + Math.random() * 0.2; tone(tc, 3800 + Math.random() * 900, 0.06, 0.05, 'triangle', 3000); tone(tc + 0.09, 4300, 0.04, 0.03, 'triangle'); }
 }
 // выстрел где-то на поле: громкость и задержка по расстоянию
-function sndShotFar(dist, heavy, robot) {
+function sndShotFar(dist, heavy, robot, pos) {
   if (!AC || !S.sound || sndBudget > 7) return;
-  const v = clamp(30 / (dist + 30), 0.03, 0.8), t = AC.currentTime + dist / 343;
+  const v = clamp(Math.pow(45 / (dist + 45), 0.85), 0.05, 0.95), t = AC.currentTime + dist / 343;
   if (v < 0.05 && Math.random() < 0.6) return;
   sndBudget++;
-  playBuf(shotBuf(shotKind(null, heavy, robot)), t, 1.35 * v, 0.94 + Math.random() * 0.1, clamp(12000 / (1 + dist / 70), 450, 14000), dist > 150 ? 0.9 : 0.4);
+  const R = robot ? null : SND.pick(heavy ? (dist < 180 ? 'mg' : 'bigf') : dist < 60 ? 'ak' : dist < 220 ? 'akm' : 'akf');
+  if (R) { playBuf(R.b, t, (dist < 60 ? 1.7 : dist < 220 ? 2.3 : 2.1) * v, (heavy && dist >= 180 ? 1.05 : 0.96) + Math.random() * 0.08, clamp(15000 / (1 + dist / 160), 1400, 15000), dist > 150 ? 0.5 : 0.25, { off: R.off, bus: GUN, pan: panOf(pos), gun: dist < 40 }); return; }
+  playBuf(shotBuf(shotKind(null, heavy, robot)), t, 1.35 * v, 0.94 + Math.random() * 0.1, clamp(12000 / (1 + dist / 70), 450, 14000), dist > 150 ? 0.9 : 0.4, { bus: GUN, pan: panOf(pos) });
 }
 function sndCrack(v) { if (!AC || !S.sound) return; const t = AC.currentTime; noiseHit(t, 0.03, 'highpass', 3000, 0.9 * v); noiseHit(t + 0.01, 0.06, 'bandpass', 1800, 0.5 * v, 2); tone(t, 2600 + Math.random() * 1400, 0.16, 0.08 * v, 'sine', 700 + Math.random() * 300); }
 function sndBolt(delay) {
@@ -1959,6 +1996,7 @@ function sndBolt(delay) {
 function sndClick() { if (!AC || !S.sound) return; noiseHit(AC.currentTime, 0.025, 'bandpass', 3500, 0.25, 4); }
 function sndImpact(kind, delay, dist) {
   if (!AC || !S.sound) return; const t = AC.currentTime + delay; const v = clamp(300 / (dist + 150), 0.08, 0.9);
+  const R = kind === 'steel' && SND.pick('metal'); if (R) { playBuf(R.b, t, 0.9 * v, 1 + Math.random() * 0.15, null, 0.3, { off: R.off }); return; }
   if (kind === 'steel') { tone(t, 1250, 1.1, 0.5 * v, 'triangle'); tone(t, 1870, 0.7, 0.25 * v, 'sine'); }
   else if (kind === 'paper') noiseHit(t, 0.08, 'bandpass', 800, 0.4 * v, 1);
   else noiseHit(t, 0.18, 'lowpass', 500, 0.6 * v);
@@ -2137,7 +2175,7 @@ const canSel = (rf) => (rf.type === 'auto' && !rf.mounted && rf.org !== 'BOT' &&
 function toggleFireMode() {
   const rf = curRifle(), st = curTur(); if (!canSel(rf) || HOOK.dead) return;
   if (rf.alt) { if (HOOK.vehGunSwap) HOOK.vehGunSwap(); return; }   // БТР: КПВТ ⇄ ПКТ
-  st.one = !st.one; sfx('click', 0.7); sfx('gear1', 0.3, 0.03); VM.selT = 1;
+  st.one = !st.one; sfx('sel', 0.7); sfx('gear1', 0.3, 0.03); VM.selT = 1;
   if (HOOK.toast) HOOK.toast(st.one ? 'Переводчик: одиночный огонь' : 'Переводчик: автоматический огонь');
   updateWeaponUI(); updateModeBtn();
 }
@@ -2189,6 +2227,7 @@ function reload() {
   if (st.reserve === 0) return;
   if (st.mags === 0) { if (HOOK.noAmmo) HOOK.noAmmo(); return; }
   if (VM.act) return;
+  if (HOOK.battle && SS.VOICE && !rf.mounted) { if (st.mags === 1) SS.VOICE.shout('lastmag', null, { cd: 30 }); else if (Math.random() < 0.35) SS.VOICE.shout('reload', null, { cd: 20 }); }
   VM.empty = st.ammo <= 0;
   reloadT = (rf.rel ? rf.rel : rf.type === 'rocket' ? 3.6 : rf.id === 'pkm' ? 5.5 : rf.type === 'auto' ? (VM.empty ? 2.7 : 2.2) : rf.semi ? 2.8 : 3.2) * (1 + 0.22 * (HOOK.armW || 0));   // ранена рука — дольше
   reloadDur = reloadT; VM.evs = reloadEvents(rf, VM.empty);
@@ -2235,7 +2274,7 @@ function fire() {
   const rf = curRifle(), st = curTur();
   if (rf.type === 'mortar') { if (cycleT > 0) return; cycleT = rf.cycle; if (HOOK.fireMortar) HOOK.fireMortar(); return; }
   if (reloadT > 0 || VM.act || VM.draw > 0.35) return;
-  if (st.ammo <= 0) { if (rf.type !== 'auto' || !fireHeld || cycleT <= 0) { if (rf.type !== 'rocket') sfx('click', 0.5); reload(); } return; }
+  if (st.ammo <= 0) { if (rf.type !== 'auto' || !fireHeld || cycleT <= 0) { if (rf.type !== 'rocket') sfx('dry', 0.6); reload(); } return; }
   if (cycleT > 0) { if (rf.type === 'sniper' && !rf.semi) sndClick(); return; }
   if (P.sprint) return;
   st.ammo--; cycleT = rf.type === 'auto' ? 60 / rf.rpm : rf.type === 'rocket' ? 0.6 : rf.cycle;
@@ -2274,7 +2313,8 @@ function fire() {
   const rk = 0.4 + 0.6 * REST.k;
   REC.v += 0.75 * sk * (auto ? 0.6 : 1) * rk;
   P.yaw += gauss() * (auto ? 0.0012 : 0.0025) * sk * (P.stance === 2 ? 0.4 : 1) * rk;
-  if (rf.silent) { if (AC && S.sound) { noiseHit(AC.currentTime, 0.08, 'bandpass', 1800, 0.35, 1.5); noiseHit(AC.currentTime + 0.02, 0.12, 'lowpass', 600, 0.25); } }
+  if (rf.silent && SND.dec.silent0) sndShot(0.7, auto);
+  else if (rf.silent) { if (AC && S.sound) { noiseHit(AC.currentTime, 0.08, 'bandpass', 1800, 0.35, 1.5); noiseHit(AC.currentTime + 0.02, 0.12, 'lowpass', 600, 0.25); } }
   else sndShot(clamp(0.55 + rf.recoil * 0.25, 0.45, 1), auto);
   // мощь оружия: тряска и пороховой дым у дула
   SHAKE.a += (auto ? 0.0025 : 0.006) + rf.recoil * (auto ? 0.002 : 0.006);
@@ -2767,12 +2807,12 @@ function updatePlayer(dt) {
   if (HOOK.move) HOOK.move();
   P.moving = lerp(P.moving, Math.min(1, Math.hypot(mx, my)), dt * 6);
   P.eye = lerp(P.eye, st.eye, Math.min(1, dt * (st.eye < P.eye ? 16 : 9)));
-  const pb = P.bob; P.bob += dt * sp * 2.2 * P.moving;
+  const pb = P.bob; P.bob += dt * Math.PI * (sp > 0.1 ? 1.05 + 0.235 * sp : 0) * P.moving;   // частота шага как у человека: шаг ~1,9, бег ~2,8 в секунду
   if (AC && S.sound && P.moving > 0.3 && P.jy <= 0 && Math.floor(pb / Math.PI) !== Math.floor(P.bob / Math.PI)) {
     const t = AC.currentTime, k = P.sprint ? 1.4 : P.stance ? 0.5 : 1;
     if (P.robot) { noiseHit(t, 0.09, 'lowpass', 260, 0.35 * k); tone(t + 0.01, 1900 + Math.random() * 400, 0.05, 0.05 * k, 'triangle'); tone(t, 900, 0.06, 0.04 * k, 'square', 600); }
     else if (P.stance === 2) sfx('rustle', 0.35);
-    else { sfx('step' + ((Math.random() * 6) | 0), 0.75 * k); if (P.sprint || Math.random() < 0.3) sfx('gear' + ((Math.random() * 4) | 0), 0.4 * k, 0.03); }
+    else stepSnd(P.sprint ? 1 : P.stance ? -1 : 0);
   }
 }
 // упор оружия (Squad/Arma): лёжа, на сошках, на укрытии/бруствере — меньше качание и отдача
@@ -2959,8 +2999,17 @@ function sfxFill(name, d, sr) {
   else if (name.startsWith('gear')) { const v = +name.slice(4); scrape(0, 0.12 + v * 0.02, 0.22, 0.25); scrape(0.04, 0.08, 0.12, 0.5);
     if (v === 3) { let p = 0; const i0 = Math.floor(0.05 * sr); for (let i = 0; i < sr * 0.03; i++) { const n = R(); d[i0 + i] += (n - p) * 0.05 * Math.exp(-i / (sr * 0.006)); p = n * 0.3; } } }
 }
+// шаг: запись травы, негромко; run: 1 — бег, 0 — шаг, −1 — в приседе; чужие шаги — с громкостью и стороной
+function stepSnd(run, vol, pan) {
+  if (!AC || !S.sound) return; const g = (run > 0 ? 0.3 : run < 0 ? 0.08 : 0.17) * (vol == null ? 1 : vol), R = SND.pick('step');
+  if (R) playBuf(R.b, AC.currentTime, g, (run > 0 ? 0.92 : 1) + Math.random() * 0.12, 5200, 0, { off: R.off, pan });
+  else sfx('step' + ((Math.random() * 6) | 0), g);
+  if (vol == null && run >= 0 && Math.random() < (run > 0 ? 0.45 : 0.2)) sfx('gear' + ((Math.random() * 4) | 0), run > 0 ? 0.09 : 0.05, 0.03);
+}
+const RECSFX = { magIn: 1.1, magOut: 1, boltBack: 1.1, boltFwd: 1.1, dry: 0.9, sel: 0.9, boltB2: 1.2, boltF2: 1.2 };
 function sfx(name, gain, delay) {
   if (!AC || !S.sound) return;
+  if (RECSFX[name]) { const R = SND.dec[name]; if (R) { playBuf(R.b, AC.currentTime + (delay || 0), (gain == null ? 0.7 : gain) * RECSFX[name], 0.97 + Math.random() * 0.06, null, 0.06, { off: R.off }); return; } name = { dry: 'click', sel: 'click', boltB2: 'boltBack', boltF2: 'boltFwd' }[name] || name; }
   if (!SFXB[name]) { const len = { dig: 0.45, breath: 1.25, rustle: 0.45, rip: 0.5, pouch: 0.3, whoosh: 0.3, magDrop: 0.4, step0: 0.3, step1: 0.3, step2: 0.3, step3: 0.3, step4: 0.3, step5: 0.3, shell0: 0.4, shell1: 0.4, shell2: 0.4 }[name] || 0.25; SFXB[name] = mkBuf(len, (d, sr) => sfxFill(name, d, sr)); }
   playBuf(SFXB[name], AC.currentTime + (delay || 0), (gain == null ? 0.7 : gain) * 0.9, 0.94 + Math.random() * 0.12, null, 0.12);
 }
@@ -3036,7 +3085,7 @@ function applyCamera(dt) {
   if (bolt >= 0 && Rr && U.boltGrabR) {   // рукой — к рукоятке затвора: вверх, назад, вперёд, вниз
     const e = kf(BOLT_K, bolt); Rr.position.copy(U.boltGrabR).multiplyScalar(e[0]); Rr.position.z += e[1] * 0.1; if (U.bolt) U.bolt.position.z += e[1] * 0.1 / sc2;
     rifleHolder.rotation.z += e[0] * 0.12; rifleHolder.position.y -= e[0] * 0.01;
-    if (!VM.bc) { VM.bc = 1; } if (VM.bc === 1 && bolt > 0.3) { VM.bc = 2; sfx('boltBack', 0.6); } if (VM.bc === 2 && bolt > 0.55) { VM.bc = 3; sfx('boltFwd', 0.65); }
+    if (!VM.bc) { VM.bc = 1; } if (VM.bc === 1 && bolt > 0.3) { VM.bc = 2; sfx('boltB2', 0.6); } if (VM.bc === 2 && bolt > 0.55) { VM.bc = 3; sfx('boltF2', 0.65); }
   } else VM.bc = 0;
   vmActHands(dt, actK);
   if (Math.abs(FL.y) + Math.abs(FL.p) > 1e-3) { const cy = Math.cos(-FL.y), sy = Math.sin(-FL.y), px = rifleHolder.position.x, pz = rifleHolder.position.z; rifleHolder.position.x = px * cy + pz * sy; rifleHolder.position.z = -px * sy + pz * cy; rifleHolder.position.y -= FL.p * 0.25; rifleHolder.rotation.y -= FL.y; rifleHolder.rotation.x -= FL.p; }
@@ -3625,7 +3674,7 @@ function renderMenu() {
   chips($('mOpts'), OPT.map(([k, n]) => [k, n + ' ' + (S[k] !== false && S[k] ? 'вкл' : 'выкл')]), null, (id) => { S[id] = !(S[id] !== false && S[id]); save(); applyUiPrefs(); renderMenu(); });
   $('mOpts').querySelectorAll('.chip').forEach((c, i) => c.classList.toggle('on', !!(S[OPT[i][0]] !== false && S[OPT[i][0]])));
   chips($('mGyro'), [['off', 'Гироскоп выкл'], ['scope', 'Гироскоп в прицеле'], ['always', 'Гироскоп всегда']], S.gyro || 'off', (id) => { S.gyro = id; save(); renderMenu(); });
-  [['mSensS', 'sensS', 2], ['mGyroS', 'gyroS', 2], ['mVol', 'vol', 2], ['mFov', 'fov', 0], ['mDmgE', 'dmgE', 0], ['mDmgF', 'dmgF', 0]].forEach(([el, k, d]) => { $(el).value = S[k]; $(el + 'V').textContent = (+S[k]).toFixed(d); });
+  [['mSensS', 'sensS', 2], ['mGyroS', 'gyroS', 2], ['mVol', 'vol', 2], ['mVoc', 'voc', 2], ['mFov', 'fov', 0], ['mDmgE', 'dmgE', 0], ['mDmgF', 'dmgF', 0]].forEach(([el, k, d]) => { $(el).value = S[k]; $(el + 'V').textContent = (+S[k]).toFixed(d); });
   { const bat = curTile() !== 'range';
     $('secScopesH').textContent = bat ? 'Прицел на автомат (АК, РПК, M4)' : 'Прицел';
     if (bat) { const cur = S.scopes.ak || 'iron'; chips($('mScopes'), [['iron', 'Мушка (открытый)']].concat(AUTO_SC.map((k) => [k, SCOPES[k].name])), cur, (id) => { ['ak', 'm4', 'rpk'].forEach((w) => { S.scopes[w] = id === 'iron' ? null : id; }); save(); renderMenu(); }); } }
@@ -3633,7 +3682,7 @@ function renderMenu() {
 }
 ['mNH', 'mNR'].forEach((id) => $(id).addEventListener('change', (e) => { const v = Math.max(1, Math.min(100, Math.round(+e.target.value || 1))); e.target.value = v; S[id === 'mNH' ? 'nH' : 'nR'] = v; save(); }));
 $('mSens').addEventListener('input', (e) => { S.sens = +e.target.value; $('mSensV').textContent = S.sens.toFixed(2); save(); });
-[['mSensS', 'sensS', 2], ['mGyroS', 'gyroS', 2], ['mVol', 'vol', 2], ['mFov', 'fov', 0], ['mDmgE', 'dmgE', 0], ['mDmgF', 'dmgF', 0]].forEach(([el, k, d]) => $(el).addEventListener('input', (e) => { S[k] = +e.target.value; $(el + 'V').textContent = S[k].toFixed(d); save(); if (k === 'vol' && MASTER) MASTER.gain.value = S.vol * 1.35; }));
+[['mSensS', 'sensS', 2], ['mGyroS', 'gyroS', 2], ['mVol', 'vol', 2], ['mVoc', 'voc', 2], ['mFov', 'fov', 0], ['mDmgE', 'dmgE', 0], ['mDmgF', 'dmgF', 0]].forEach(([el, k, d]) => $(el).addEventListener('input', (e) => { S[k] = +e.target.value; $(el + 'V').textContent = S[k].toFixed(d); save(); if (k === 'vol' && MASTER) MASTER.gain.value = S.vol * 1.35; }));
 function applyUiPrefs() { document.body.classList.toggle('nolabels', S.labels === false); }
 applyUiPrefs();
 function applyMode() { signs.forEach((s) => { s.visible = S.mode === 'train' && !HOOK.battle; }); if (S.mode !== 'train') $('toast').classList.remove('show'); }
@@ -3772,7 +3821,7 @@ window.SS = { PAD, held: () => fireHeld,
   suppress, toggleWeaponList, ROBOTS_ON, fxSmoke,
   setRumble: (v) => { if (AC && rumbleGain) rumbleGain.gain.setTargetAtTime(S.sound ? v : 0, AC.currentTime, 1.5); },
   obstHit, addObst, KURGANS,
-  glowTex, puffTex, noiseHit, tone, getAC: () => (S.sound ? AC : null), getOut: () => OUT, audioInit, sndShotFar, sndCrack, sndImpact,
+  glowTex, puffTex, noiseHit, tone, getAC: () => (S.sound ? AC : null), getOut: () => OUT, audioInit, sndShotFar, sndCrack, sndImpact, stepSnd, playBuf, panOf, SND, getGun: () => GUN,
   curRifle, curTur, scopeOf, selectRifle, setAim, setStance, updateWeaponUI, setRangeVisible, openMenu, renderMenu, targetSeg, paintRing, paintSteel, inPoly, SIL,
   IS_TOUCH, getSimT: () => simT, reload, rifleHolder, report, updateStats,
   shadows: !!Q.sh, SUN_DIR, RSTANCE, rangeAt, marchTerrain, WIDX: (id) => RIFLES.findIndex((r) => r.id === id),
