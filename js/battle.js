@@ -7314,6 +7314,14 @@ HOOK.drawOverlay = function (o, W, H, D) {
   if (PL.alive) {
     const rf = SS.curRifle();
     let bestE = null, bd = 70 * D, bestS = null;
+    // вражеские дроны в пределах 260 м: красный ромб и дальность — чтобы было по чему стрелять
+    for (const d of DRN.air) {
+      if (d.dead || d.team === PL.team || (DRN.on && DRN.on.d === d)) continue;
+      const L = d.pos.distanceTo(camera.position); if (L > 260) continue;
+      const sc = toScreen(d.pos, W, H); if (!sc || sc[0] < 0 || sc[0] > W || sc[1] < 0 || sc[1] > H) continue;
+      const r = 6 * D; o.strokeStyle = 'rgba(255,90,60,.95)'; o.lineWidth = 1.5 * D; o.beginPath(); o.moveTo(sc[0], sc[1] - r); o.lineTo(sc[0] + r, sc[1]); o.lineTo(sc[0], sc[1] + r); o.lineTo(sc[0] - r, sc[1]); o.closePath(); o.stroke();
+      o.fillStyle = 'rgba(255,120,90,.95)'; o.font = (9 * D) + 'px sans-serif'; o.textAlign = 'center'; o.fillText((d.kind === 'fpv' ? 'FPV ' : 'БПЛА ') + Math.round(L) + ' м', sc[0], sc[1] - r - 3 * D);
+    }
     for (const [e, k] of TK[PL.team]) {
       if (!e.alive || B.t - k.t > 4 || e.isPlayer) continue;
       const head = aimPointOf(e, e.team === 'r' ? 'head' : 'head', new V3()); head.y += isBot(e) ? 0.45 : 0.3;
