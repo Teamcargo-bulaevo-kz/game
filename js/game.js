@@ -102,7 +102,50 @@ function battleHc(x, z) {
   if (h11 !== h11) h11 = A[k + TH.nx + 1] = battleH(TH.x0 + (i + 1) * TH.s, TH.z0 + (j + 1) * TH.s);
   return (h00 * (1 - tx) + h10 * tx) * (1 - tz) + (h01 * (1 - tx) + h11 * tx) * tz;
 }
-function terrainH(x, z) { return MAPM === 'battle' ? battleHc(x, z) : rangeH(x, z); }
+// terrainG — земля без окопов (по ней едет техника), terrainH — с учётом вырытых окопов и их брустверов
+function terrainG(x, z) { return MAPM === 'battle' ? battleHc(x, z) : rangeH(x, z); }
+function terrainH(x, z) {
+  if (MAPM !== 'battle') return rangeH(x, z);
+  const h = battleHc(x, z);
+  if (!PITS.length) return h;
+  const i = (x - TH.x0) >> 3, j = (z - TH.z0) >> 3;
+  return i >= 0 && j >= 0 && i < PITG.nx && j < PITG.nz && PITG.a[j * PITG.nx + i] ? pitH(x, z, h) : h;
+}
+/* ---------------- окопы: настоящие ямы в земле ----------------
+   PITS: {x, z, a — угол (перед окопа смотрит в -n), hl/hw — половины длины и ширины, D — глубина, bh — высота бруствера} */
+const PITS = [], PITG = { nx: 191, nz: 370, a: new Uint8Array(191 * 370) }, PIT_BW = 0.95;
+function pitLoc(p, x, z, o) { const dx = x - p.x, dz = z - p.z; o[0] = dx * p.ux + dz * p.uz; o[1] = dx * p.nx + dz * p.nz; return o; }
+const _pl = [0, 0];
+const pitIn = (p, x, z, m) => { pitLoc(p, x, z, _pl); return Math.abs(_pl[0]) < p.hl + (m || 0) && Math.abs(_pl[1]) < p.hw + (m || 0); };
+function pitAt(x, z, m) { for (const p of PITS) if (pitIn(p, x, z, m)) return p; return null; }
+function pitH(x, z, h) {
+  let b = 0;
+  for (const p of PITS) {
+    const dx = x - p.x, dz = z - p.z; if (dx * dx + dz * dz > p.R2) continue;
+    pitLoc(p, x, z, _pl);
+    const ax = Math.abs(_pl[0]) - p.hl, az = Math.abs(_pl[1]) - p.hw;
+    if (ax < 0 && az < 0) return h - p.D;
+    const d = ax > 0 && az > 0 ? Math.hypot(ax, az) : Math.max(ax, az);
+    if (d < PIT_BW) { const f = p.bh * (_pl[1] < -p.hw * 0.5 ? 1 : _pl[1] > p.hw ? 0.3 : 0.7) * Math.sin(Math.PI * d / PIT_BW); if (f > b) b = f; }
+  }
+  return h + b;
+}
+// пуля или взгляд проходят у самого окопа: точная проверка стенок и бруствера с шагом 12 см; возвращает долю пути до земли
+function pitSeg(a, b) {
+  if (!PITS.length) return null;
+  const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z, L2 = dx * dx + dz * dz, L = Math.sqrt(L2); if (L < 1e-4) return null;
+  let best = null;
+  for (const p of PITS) {
+    const t = ((p.x - a.x) * dx + (p.z - a.z) * dz) / L2, tc = clamp(t, 0, 1), ex = a.x + dx * tc - p.x, ez = a.z + dz * tc - p.z;
+    if (ex * ex + ez * ez > p.R2) continue;
+    const qx = a.x + dx * t - p.x, qz = a.z + dz * t - p.z, w = Math.sqrt(Math.max(0, p.R2 - qx * qx - qz * qz)) / L, t0 = clamp(t - w, 0, 1), t1 = clamp(t + w, 0, 1);
+    if (best != null && t0 > best) continue;
+    if (Math.min(a.y + dy * t0, a.y + dy * t1) > p.y + p.top) continue;
+    const n = Math.max(1, Math.ceil((t1 - t0) * L / 0.12));
+    for (let i = 0; i <= n; i++) { const f = t0 + (t1 - t0) * i / n; if (a.y + dy * f < terrainH(a.x + dx * f, a.z + dz * f) - 0.01) { if (best == null || f < best) best = f; break; } }
+  }
+  return best;
+}
 function rangeH(x, z) {
   const ax = Math.abs(x);
   const corr = smooth(45, 260, ax);           // 0 — коридор стрельбища, 1 — вне его
@@ -663,19 +706,23 @@ function gridMesh(xs, zs, skip) {
   geo.setIndex(new THREE.BufferAttribute(new Uint32Array(idx), 1));
   geo.computeVertexNormals();
   const m = new THREE.Mesh(geo, GROUND_M || (GROUND_M = groundMat()));
-  m.receiveShadow = !!Q.sh; scene.add(m);
+  m.receiveShadow = !!Q.sh; scene.add(m); m.userData.nx = nx;
   return m;
 }
 let GROUND_M = null;
+const TCH = { step: 0, xs: null, zs: null, ci: [], cj: [], m: [] };   // куски сетки земли — чтобы вырезать в них окопы
 if (MAPM === 'battle') {
   const step = Q.terr >= 256 ? 7 : Q.terr >= 200 ? 9 : 12;
   const xs = [], zs = [];
   for (let x = BRG.x0; x <= BRG.x1 + 0.1; x += step) xs.push(x);
   for (let z = BRG.z0; z <= BRG.z1 + 0.1; z += step) zs.push(z);
   const CX = 6, CZ = 12;
+  TCH.step = step; TCH.xs = xs; TCH.zs = zs;
+  for (let a = 0; a <= CX; a++) TCH.ci.push(Math.floor(a * (xs.length - 1) / CX));
+  for (let c = 0; c <= CZ; c++) TCH.cj.push(Math.floor(c * (zs.length - 1) / CZ));
   for (let a = 0; a < CX; a++) for (let c = 0; c < CZ; c++) {
     const i0 = Math.floor(a * (xs.length - 1) / CX), i1 = Math.floor((a + 1) * (xs.length - 1) / CX), j0 = Math.floor(c * (zs.length - 1) / CZ), j1 = Math.floor((c + 1) * (zs.length - 1) / CZ);
-    const m = gridMesh(xs.slice(i0, i1 + 1), zs.slice(j0, j1 + 1), null); m.geometry.computeBoundingSphere();
+    const m = gridMesh(xs.slice(i0, i1 + 1), zs.slice(j0, j1 + 1), null); m.geometry.computeBoundingSphere(); TCH.m[a * CZ + c] = m;
   }
   const N = 120, wx = [], wz = [];
   for (let i = 0; i <= N; i++) { const u = i / N * 2 - 1; wx.push(Math.sign(u) * Math.pow(Math.abs(u), 1.7) * 6000); wz.push(Math.sign(u) * Math.pow(Math.abs(u), 1.7) * 6000 - 800); }
@@ -683,6 +730,177 @@ if (MAPM === 'battle') {
   // река
   const water = new THREE.Mesh(new THREE.PlaneGeometry(3200, 420), new THREE.MeshLambertMaterial({ color: 0x3e5d6a, transparent: true, opacity: 0.88 }));
   water.rotation.x = -Math.PI / 2; water.position.set(0, -1.25, -760); scene.add(water);
+}
+/* ---------------- окопы: вырез в сетке земли, стенки, дно, бруствер ---------------- */
+const PITM = { cells: new Map(), patch: null, mat: null, meshes: [] };
+const pitTex = canvasTex(128, 128, (c) => {
+  c.fillStyle = '#b9b0a2'; c.fillRect(0, 0, 128, 128);
+  for (let i = 0; i < 1500; i++) { const v = Math.random(); c.fillStyle = v < 0.55 ? 'rgba(40,26,14,' + (0.06 + Math.random() * 0.16) + ')' : 'rgba(255,240,215,' + (0.05 + Math.random() * 0.14) + ')'; const r = 1 + Math.random() * 4; c.fillRect(Math.random() * 128, Math.random() * 128, r, r * (0.4 + Math.random() * 0.6)); }
+  for (let i = 0; i < 26; i++) { c.fillStyle = 'rgba(225,214,196,.5)'; c.beginPath(); c.arc(Math.random() * 128, Math.random() * 128, 0.8 + Math.random() * 1.6, 0, 7); c.fill(); }
+  c.strokeStyle = 'rgba(35,22,12,.28)'; for (let i = 0; i < 22; i++) { c.beginPath(); let x = Math.random() * 128, y = Math.random() * 128; c.moveTo(x, y); for (let k = 0; k < 3; k++) { x += Math.random() * 18 - 9; y += Math.random() * 14; c.lineTo(x, y); } c.stroke(); }
+});
+pitTex.wrapS = pitTex.wrapT = THREE.RepeatWrapping;
+const pitOut = (p, m) => { const c = 0.16, L = p.hl + m, W = p.hw + m; return [[-L + c, -W], [L - c, -W], [L, -W + c], [L, W - c], [L - c, W], [-L + c, W], [-L, W - c], [-L, -W + c]]; };   // контур со срезанными углами
+const pitW = (p, q) => [p.x + p.ux * q[0] + p.nx * q[1], p.z + p.uz * q[0] + p.nz * q[1]];
+const pitDist = (p, x, z) => { pitLoc(p, x, z, _pl); return Math.hypot(Math.max(0, Math.abs(_pl[0]) - p.hl), Math.max(0, Math.abs(_pl[1]) - p.hw)); };
+// клетка крупной сетки → её мелкая разбивка: у окопа высота точная, к краям клетки сходится с соседями
+function pitCell(i, j) {
+  let a = 0, c = 0; while (TCH.ci[a + 1] <= i) a++; while (TCH.cj[c + 1] <= j) c++;
+  const m = TCH.m[a * (TCH.cj.length - 1) + c]; if (!m) return null;
+  const G = m.geometry, nx = m.userData.nx, li = i - TCH.ci[a], lj = j - TCH.cj[c], V = [lj * nx + li, lj * nx + li + 1, (lj + 1) * nx + li, (lj + 1) * nx + li + 1];
+  const Ap = G.attributes.position.array, An = G.attributes.normal.array, Ac = G.attributes.color.array, key = j * 4096 + i;
+  let C = PITM.cells.get(key);
+  if (!C) { const o = (lj * (nx - 1) + li) * 6; C = { G, o, save: Array.from(G.index.array.subarray(o, o + 6)) }; PITM.cells.set(key, C); G.index.array.fill(V[0], o, o + 6); G.index.needsUpdate = true; }
+  const X = TCH.xs[i], Z = TCH.zs[j], S0 = TCH.step, n = Math.ceil(S0 / 1.2), near = PITS.filter((p) => Math.hypot(p.x - X - S0 / 2, p.z - Z - S0 / 2) < p.hl + 7 + S0);
+  const at = (A, k, q, r) => { const w = q + r <= 1 ? [1 - q - r, q, r, 0] : [0, 1 - r, 1 - q, q + r - 1]; return A[V[0] * 3 + k] * w[0] + A[V[1] * 3 + k] * w[1] + A[V[2] * 3 + k] * w[2] + A[V[3] * 3 + k] * w[3]; };
+  const vtx = (x, z) => {
+    const q = clamp((x - X) / S0, 0, 1), r = clamp((z - Z) / S0, 0, 1); let d = 99; for (const p of near) d = Math.min(d, pitDist(p, x, z));
+    const h0 = at(Ap, 1, q, r), w = 1 - smooth(1.3, 5, d);
+    return [x, w > 0 ? lerp(h0, terrainG(x, z), w) : h0, z, at(An, 0, q, r), at(An, 1, q, r), at(An, 2, q, r), at(Ac, 0, q, r), at(Ac, 1, q, r), at(Ac, 2, q, r)];
+  };
+  const out = [], tri = (A, B, D) => {
+    let list = [[A, B, D]];
+    for (const p of near) {
+      const mx = (A[0] + B[0] + D[0]) / 3, mz = (A[2] + B[2] + D[2]) / 3; if (Math.hypot(mx - p.x, mz - p.z) > p.hl + p.hw + 1.6) continue;
+      const O = pitOut(p, 0.07), nxt = [];
+      for (let poly of list) {   // вычесть выпуклый контур: куски снаружи каждой стороны остаются, остаток внутри выбрасывается
+        for (let e = 0; e < O.length && poly.length > 2; e++) {
+          const p0 = pitW(p, O[e]), p1 = pitW(p, O[(e + 1) % O.length]), ex = p1[0] - p0[0], ez = p1[1] - p0[1], cs = ex * (p.z - p0[1]) - ez * (p.x - p0[0]);
+          const sd = (v) => (ex * (v[2] - p0[1]) - ez * (v[0] - p0[0])) * (cs > 0 ? 1 : -1), inn = [], ot = [];
+          for (let k = 0; k < poly.length; k++) { const v = poly[k], w = poly[(k + 1) % poly.length], a1 = sd(v), b1 = sd(w); (a1 >= 0 ? inn : ot).push(v); if (a1 * b1 < 0) { const f = a1 / (a1 - b1), c1 = v.map((q, y) => q + (w[y] - q) * f); inn.push(c1); ot.push(c1); } }
+          if (ot.length > 2) nxt.push(ot); poly = inn;
+        }
+      }
+      list = nxt;
+    }
+    for (const poly of list) for (let k = 1; k < poly.length - 1; k++) out.push(poly[0], poly[k], poly[k + 1]);
+  };
+  const g = []; for (let b = 0; b <= n; b++) for (let e = 0; e <= n; e++) g.push(vtx(X + S0 * e / n, Z + S0 * b / n));
+  for (let b = 0; b < n; b++) for (let e = 0; e < n; e++) { const k = b * (n + 1) + e; tri(g[k], g[k + n + 1], g[k + 1]); tri(g[k + 1], g[k + n + 1], g[k + n + 2]); }
+  C.v = out; return C;
+}
+const pitNoise = (x, z) => vnoise(x * 2.3 + 11, z * 2.3 - 5);
+function pitMesh(p) {
+  const pos = [], col = [], uv = [], gc = [0, 0, 0];
+  const others = PITS.filter((q) => q !== p && Math.hypot(q.x - p.x, q.z - p.z) < q.hl + p.hl + 3), inO = (x, z, m) => others.some((q) => pitIn(q, x, z, m));
+  const V = (a, b, c) => { for (const v of [a, b, c]) { pos.push(v[0], v[1], v[2]); col.push(v[3], v[4], v[5]); uv.push(v[6], v[7]); } }, Qd = (a, b, c, d) => { V(a, b, c); V(a, c, d); };
+  // контур мелкими отрезками
+  const O = pitOut(p, 0), L = [];
+  for (let e = 0; e < 8; e++) { const a = O[e], b = O[(e + 1) % 8], n = Math.max(1, Math.round(Math.hypot(b[0] - a[0], b[1] - a[1]) / (others.length ? 0.1 : 0.26))); for (let k = 0; k < n; k++) L.push([a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n]); }
+  const N = L.length, D = p.D, rows = [[0.05, 0, 0.3, 0.24, 0.15], [-0.16, 0.0, 0.27, 0.2, 0.13], [-0.34, 0.03, 0.46, 0.36, 0.23], [-0.75, 0.05, 0.4, 0.3, 0.19], [-D - 0.02, 0.1, 0.2, 0.15, 0.1]];   // дёрн, чернозём, глина, низ в тени
+  let acc = 0; const R = L.map((q, i) => {
+    const r = Math.hypot(q[0], q[1]) || 1, w0 = pitW(p, q); const pr = L[(i + N - 1) % N]; acc += Math.hypot(q[0] - pr[0], q[1] - pr[1]);
+    return rows.map((s, k) => { const j = k ? (pitNoise(w0[0] + k * 3.1, w0[1]) - 0.5) * 0.09 : 0, f = 1 - (s[1] + j) / r, w = pitW(p, [q[0] * f, q[1] * f]), y = terrainG(w[0], w[1]) + s[0], t = 0.82 + pitNoise(w[0] * 2, w[1] * 2 + k) * 0.36; return [w[0], y, w[1], s[2] * t, s[3] * t, s[4] * t, acc / 0.9, y / 0.9]; });
+  });
+  for (let i = 0; i < N; i++) { const j = (i + 1) % N, a = L[i], b = L[j], m = pitW(p, [(a[0] + b[0]) / 2 * 1.02, (a[1] + b[1]) / 2 * 1.02]); if (inO(m[0], m[1], -0.17)) continue; for (let k = 0; k < rows.length - 1; k++) Qd(R[i][k], R[j][k], R[j][k + 1], R[i][k + 1]); }
+  // дно
+  const nl = Math.max(2, Math.round(p.hl * 2 / 0.6)), nw = 3, fl = (e, b) => { const w = pitW(p, [-p.hl + p.hl * 2 * e / nl, -p.hw + p.hw * 2 * b / nw]), t = 0.8 + pitNoise(w[0] * 1.4, w[1] * 1.4) * 0.5, y = terrainG(w[0], w[1]) - D + (pitNoise(w[0] * 2, w[1]) - 0.5) * 0.05; return [w[0], y, w[1], 0.24 * t, 0.185 * t, 0.125 * t, w[0] / 0.9, w[1] / 0.9]; };
+  for (let e = 0; e < nl; e++) for (let b = 0; b < nw; b++) Qd(fl(e, b), fl(e, b + 1), fl(e + 1, b + 1), fl(e + 1, b));
+  // бруствер: выброшенная земля, к краю сходит на нет и берёт цвет степи
+  const prof = [[0, 0.04, 0], [0.16, 0.72, 0], [0.42, 1.0, 0.05], [0.74, 0.62, 0.35], [1.2, -0.12, 1]];
+  const Bv = L.map((q) => {
+    const r = Math.hypot(q[0] / p.hl, q[1] / p.hw) || 1, ox = Math.abs(q[0]) > p.hl - 0.17 ? Math.sign(q[0]) : 0, oz = Math.abs(q[1]) > p.hw - 0.17 ? Math.sign(q[1]) : 0, ol = Math.hypot(ox, oz) || 1, k0 = q[1] < -p.hw * 0.5 ? 1 : q[1] > p.hw * 0.9 ? 0.3 : 0.7;
+    return prof.map((s, k) => {
+      const n0 = pitNoise(q[0] * 1.3 + p.x, q[1] * 1.3 + p.z), dd = s[0] * (0.85 + n0 * 0.4), w = pitW(p, [q[0] + ox / ol * dd, q[1] + oz / ol * dd]), nn = pitNoise(w[0] * 1.9, w[1] * 1.9), g0 = terrainG(w[0], w[1]);
+      const y = g0 + (s[1] > 0 ? p.bh * k0 * s[1] * (0.72 + nn * 0.6) + 0.03 : s[1]), t = 0.8 + nn * 0.42; let c = [0.47 * t, 0.365 * t, 0.235 * t];
+      if (s[2] > 0) { colorAt(w[0], w[1], g0, gc, 0); c = c.map((v, y1) => lerp(v, gc[y1] * 0.8, s[2])); }
+      return [w[0], y, w[1], c[0], c[1], c[2], w[0] / 1.1, w[1] / 1.1];
+    });
+  });
+  for (let i = 0; i < N; i++) { const j = (i + 1) % N; for (let k = 0; k < prof.length - 1; k++) { const a = Bv[i][k], b = Bv[j][k], c = Bv[j][k + 1], d = Bv[i][k + 1]; if (others.length && (k ? [a, b, c, d].some((v) => inO(v[0], v[2], 0.02)) : inO((a[0] + b[0] + c[0] + d[0]) / 4, (a[2] + b[2] + c[2] + d[2]) / 4, -0.02))) continue; Qd(b, a, d, c); } }
+  const nSm = pos.length / 3;   // земля сглажена, дерево — с гранями
+  // обшивка и настил подготовленного окопа: жерди вдоль передней стенки, колья, доски на дне
+  if (p.wood) {
+    const bx = (cx, cy, cz, sx, sy, sz, c) => {   // брусок в осях окопа
+      const P8 = []; for (const a of [-1, 1]) for (const b of [-1, 1]) for (const d of [-1, 1]) { const w = pitW(p, [cx + a * sx / 2, cz + d * sz / 2]); P8.push([w[0], terrainG(...pitW(p, [cx, cz])) + cy + b * sy / 2, w[1]]); }
+      const F = [[0, 1, 3, 2, 0.7], [4, 6, 7, 5, 0.7], [2, 3, 7, 6, 1.15], [0, 4, 5, 1, 0.5], [1, 5, 7, 3, 0.95], [0, 2, 6, 4, 0.8]];
+      for (const f of F) { const q = [0, 1, 2, 3].map((k) => P8[f[k]].concat([c[0] * f[4], c[1] * f[4], c[2] * f[4], k * 0.4, (k & 1) * 0.3])); Qd(q[0], q[1], q[2], q[3]); }
+    };
+    const wd = [0.5, 0.38, 0.25];
+    for (const sd of [-1, 1]) for (let y = 0; y < 5; y++) { const zz = sd * (p.hw - 0.09), t = 0.8 + ((y * 7 + (sd > 0 ? 3 : 0)) % 5) * 0.09; if (!inO(...pitW(p, [0, zz * 1.4]), 0)) bx(0, -D + 0.14 + y * 0.17, zz, p.hl * 2 - 0.24, 0.13, 0.05, wd.map((v) => v * t)); }
+    for (const sd of [-1, 1]) for (let x = -p.hl + 0.3; x <= p.hl - 0.25; x += Math.max(0.7, (p.hl * 2 - 0.6) / Math.max(1, Math.round((p.hl * 2 - 0.6) / 1.1)))) if (!inO(...pitW(p, [x, sd * p.hw * 1.3]), 0)) bx(x, -D / 2 - 0.02, sd * (p.hw - 0.15), 0.08, D - 0.04, 0.07, [0.42, 0.31, 0.2]);
+    for (let x = -p.hl + 0.18; x < p.hl - 0.1; x += 0.26) bx(x, -D + 0.05, 0, 0.2, 0.035, p.hw * 2 - 0.34, wd.map((v) => v * (0.72 + pitNoise(x * 9, p.x) * 0.3)));
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.computeVertexNormals(); g.computeBoundingSphere();
+  { const nr = g.attributes.normal.array, M = new Map(), kk = new Array(nSm);
+    for (let i = 0; i < nSm; i++) { const key = Math.round(pos[i * 3] * 200) + '_' + Math.round(pos[i * 3 + 1] * 200) + '_' + Math.round(pos[i * 3 + 2] * 200); let v = M.get(key); if (!v) M.set(key, v = [0, 0, 0]); v[0] += nr[i * 3]; v[1] += nr[i * 3 + 1]; v[2] += nr[i * 3 + 2]; kk[i] = v; }
+    for (let i = 0; i < nSm; i++) { const v = kk[i], l = Math.hypot(v[0], v[1], v[2]) || 1; nr[i * 3] = v[0] / l; nr[i * 3 + 1] = v[1] / l; nr[i * 3 + 2] = v[2] / l; } }
+  const m = new THREE.Mesh(g, PITM.mat || (PITM.mat = new THREE.MeshLambertMaterial({ vertexColors: true, map: pitTex, side: THREE.DoubleSide })));
+  m.receiveShadow = !!Q.sh; m.matrixAutoUpdate = false; scene.add(m); return m;
+}
+// вырыть окоп (или несколько связанных): [{x, z, a, len, wid, D, bh, wood}]
+function pitAdd(list) {
+  if (MAPM !== 'battle') return [];
+  const add = list.map((o) => {
+    const p = { x: o.x, z: o.z, a: o.a, ux: Math.cos(o.a), uz: -Math.sin(o.a), nx: Math.sin(o.a), nz: Math.cos(o.a), hl: o.len / 2, hw: (o.wid || 1.25) / 2, D: o.D || 1.1, bh: o.bh == null ? 0.22 : o.bh, wood: !!o.wood };
+    p.R2 = Math.pow(Math.hypot(p.hl, p.hw) + PIT_BW, 2); p.y = terrainG(p.x, p.z);
+    let t = 0; for (const a of [-1, 0, 1]) for (const b of [-1, 1]) t = Math.max(t, terrainG(p.x + p.ux * a * p.hl + p.nx * b * (p.hw + 1), p.z + p.uz * a * p.hl + p.nz * b * (p.hw + 1)) - p.y); p.top = t + p.bh + 0.1;
+    PITS.push(p); return p;
+  });
+  const cells = new Set();
+  for (const p of add) {
+    const r = Math.sqrt(p.R2) + 1, R = Math.sqrt(p.R2) + 5;
+    for (let i = (p.x - r - TH.x0) >> 3; i <= (p.x + r - TH.x0) >> 3; i++) for (let j = (p.z - r - TH.z0) >> 3; j <= (p.z + r - TH.z0) >> 3; j++) if (i >= 0 && j >= 0 && i < PITG.nx && j < PITG.nz) PITG.a[j * PITG.nx + i] = 1;
+    for (let i = Math.floor((p.x - R - TCH.xs[0]) / TCH.step); i <= Math.floor((p.x + R - TCH.xs[0]) / TCH.step); i++) for (let j = Math.floor((p.z - R - TCH.zs[0]) / TCH.step); j <= Math.floor((p.z + R - TCH.zs[0]) / TCH.step); j++) if (i >= 0 && j >= 0 && i < TCH.xs.length - 1 && j < TCH.zs.length - 1) cells.add(j * 4096 + i);
+  }
+  for (const k of cells) pitCell(k & 4095, k >> 12);
+  pitPatch();
+  const redo = PITS.filter((q) => add.includes(q) || add.some((p) => Math.hypot(q.x - p.x, q.z - p.z) < q.hl + p.hl + 3));
+  for (const q of redo) { if (q.mesh) { scene.remove(q.mesh); q.mesh.geometry.dispose(); } q.mesh = pitMesh(q); }
+  grass.last.fill(1e9); grass.cx = 1e9;
+  return add;
+}
+function pitPatch() {
+  if (PITM.patch) { scene.remove(PITM.patch); PITM.patch.geometry.dispose(); PITM.patch = null; }
+  let n = 0; for (const C of PITM.cells.values()) n += C.v.length; if (!n) return;
+  const pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), col = new Float32Array(n * 3), uv = new Float32Array(n * 2); let k = 0;
+  for (const C of PITM.cells.values()) for (const v of C.v) { pos[k * 3] = v[0]; pos[k * 3 + 1] = v[1]; pos[k * 3 + 2] = v[2]; nor[k * 3] = v[3]; nor[k * 3 + 1] = v[4]; nor[k * 3 + 2] = v[5]; col[k * 3] = v[6]; col[k * 3 + 1] = v[7]; col[k * 3 + 2] = v[8]; uv[k * 2] = v[0] / 5; uv[k * 2 + 1] = v[2] / 5; k++; }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); g.setAttribute('color', new THREE.BufferAttribute(col, 3)); g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); g.computeBoundingSphere();
+  const m = PITM.patch = new THREE.Mesh(g, GROUND_M); m.receiveShadow = !!Q.sh; m.matrixAutoUpdate = false; scene.add(m);
+}
+function pitClear() {
+  if (!PITS.length) return;
+  for (const p of PITS) if (p.mesh) { scene.remove(p.mesh); p.mesh.geometry.dispose(); }
+  for (const C of PITM.cells.values()) { C.G.index.array.set(C.save, C.o); C.G.index.needsUpdate = true; }
+  PITM.cells.clear(); PITS.length = 0; PITG.a.fill(0); pitPatch(); grass.last.fill(1e9); grass.cx = 1e9;
+}
+// трава: в окопе и на бруствере её нет, рядом примята, вперёд — расчищенный сектор обстрела
+function pitGrass(x, z) {
+  let k = 1;
+  for (const p of PITS) {
+    if (Math.abs(x - p.x) > 16 || Math.abs(z - p.z) > 16) continue;
+    const d = pitDist(p, x, z); if (d < 0.95) return 0;
+    k = Math.min(k, _pl[1] < 0 ? lerp(0.3, 1, smooth(5, 13, d)) : lerp(0.45, 1, smooth(1.2, 4, d)));
+  }
+  return k;
+}
+// ходьба в окопе: стенки держат, у стенки на полном ходу боец выбирается сам; шаг через край — спрыгивание вниз
+let pitPush = 0;
+function pitWalk(x0, z0, dt, mag, mx, my) {
+  const a = pitAt(x0, z0), b = pitAt(P.x, P.z);
+  if (a && !b && P.jy < a.D - 0.2) {
+    const wx = P.x, wz = P.z; pitLoc(a, wx, wz, _pl);
+    const lx = clamp(_pl[0], -a.hl + 0.02, a.hl - 0.02), lz = clamp(_pl[1], -a.hw + 0.02, a.hw - 0.02);
+    P.x = a.x + a.ux * lx + a.nx * lz; P.z = a.z + a.uz * lx + a.nz * lz;
+    pitPush = mag > 0.8 && my > 0.7 && AIM.mode === 'hip' && P.stance === 0 && P.jy <= 0 && Math.hypot(P.x - x0, P.z - z0) < 0.45 * Math.hypot(wx - x0, wz - z0) ? pitPush + dt : 0;
+    if (pitPush > 0.7) { pitPush = 0; const sy = Math.sin(P.yaw), cy = Math.cos(P.yaw), v = pitExit(mx * cy - my * sy, -mx * sy - my * cy); if (v) vaultGo(v); }
+    return;
+  }
+  pitPush = 0;
+  if (!!a === !!b) return;
+  const g0 = terrainH(x0, z0), g1 = terrainH(P.x, P.z);
+  if (g1 < g0 - 0.4) P.jy += g0 - g1; else if (g1 > g0 + 0.4) P.jy = Math.max(0, P.jy - (g1 - g0));
+}
+function pitExit(dx, dz) {
+  if (!PITS.length || !pitAt(P.x, P.z)) return null;
+  const l = Math.hypot(dx, dz) || 1; dx /= l; dz /= l;
+  for (let d = 0.1; d < 1.7; d += 0.1) if (!pitAt(P.x + dx * d, P.z + dz * d)) {
+    const x = P.x + dx * (d + 0.8), z = P.z + dz * (d + 0.8); if (pitAt(x, z)) return null;
+    return HOOK.pitFree && !HOOK.pitFree(x, z) ? null : { x, z, h: 0.55, out: true };
+  }
+  return null;
 }
 const _c3r = [0, 0, 0];
 if (MAPM === 'range') (function buildTerrain() {
@@ -776,7 +994,7 @@ function updateGrass(px, pz) {
     const gy = terrainH(x, z), sl = Math.hypot(terrainH(x + 1, z) - gy, terrainH(x, z + 1) - gy);
     colorAt(x, z, gy, _gc3, sl);
     const s = o[i * 3 + 2] * (1 - smooth(0.3, 0.9, sl) * 0.75);
-    const sc = gy < -1.1 ? 0 : s;
+    const sc = gy < -1.1 ? 0 : PITS.length ? s * pitGrass(x, z) : s;
     _m4.makeScale(sc, sc, sc); _m4.setPosition(x, gy - 0.02, z);
     grass.mesh.setMatrixAt(i, _m4);
     const v = 0.9 + (o[i * 3 + 2] - 0.5) * 0.45;
@@ -2055,21 +2273,21 @@ const vaultAhead = (run) => (HOOK.vault && P.jy <= 0 && P.stance < 2 && !P.vault
 function vaultGo(v) {
   if (AIM.mode !== 'hip') setAim('hip');
   if (P.stance) setStance(0);
-  P.vault = { t: 0, T: 0.5 + v.h * 0.3, x0: P.x, z0: P.z, x1: v.x, z1: v.z, h: v.h }; sfx('rustle', 0.45);
+  P.vault = { t: 0, T: 0.5 + v.h * 0.3, x0: P.x, z0: P.z, x1: v.x, z1: v.z, h: v.h, y0: terrainH(P.x, P.z), y1: terrainH(v.x, v.z) }; sfx('rustle', 0.45);
 }
 function vaultTick(dt, run) {
   const v = P.vault;
   if (v) {
     if (HOOK.dead) { P.vault = null; P.jy = 0; const k = v.t > v.T / 2; P.x = k ? v.x1 : v.x0; P.z = k ? v.z1 : v.z0; return true; }
     v.t += dt; const k = Math.min(1, v.t / v.T), e = k * k * (3 - 2 * k);
-    P.x = lerp(v.x0, v.x1, e); P.z = lerp(v.z0, v.z1, e); P.jy = Math.sin(Math.PI * Math.min(1, k * 1.02)) * v.h * 0.72; P.vy = 0;
+    P.x = lerp(v.x0, v.x1, e); P.z = lerp(v.z0, v.z1, e); P.jy = lerp(v.y0, v.y1, Math.min(1, e * 1.35)) - terrainH(P.x, P.z) + Math.sin(Math.PI * Math.min(1, k * 1.02)) * v.h * 0.72; P.vy = 0;
     if (k >= 1) { P.vault = null; P.jy = 0; landDip = 0.12; if (HOOK.land) HOOK.land(); }
     return true;
   }
   if ((VLT.t -= dt) <= 0) {
     VLT.t = run ? 0.06 : 0.2; const a = vaultAhead(run);
-    if (!!a !== VLT.on) { VLT.on = !!a; const b = $('bJump'); b.classList.toggle('on', VLT.on); b.querySelector('span').textContent = VLT.on ? 'ПЕРЕЛЕЗТЬ' : 'ПРЫЖОК'; }
-    if (a && run) { vaultGo(a); return true; }
+    if (!!a !== VLT.on) { VLT.on = !!a; const b = $('bJump'); b.classList.toggle('on', VLT.on); b.querySelector('span').textContent = VLT.on ? (a.out ? 'ВЫЛЕЗТЬ' : 'ПЕРЕЛЕЗТЬ') : 'ПРЫЖОК'; }
+    if (a && run && !a.out) { vaultGo(a); return true; }
   }
   return false;
 }
@@ -2410,8 +2628,8 @@ function collide(b, p0, p1) {
   }
   let best = HOOK.collide ? HOOK.collide(b, p0, p1) : null;
   const g1 = terrainH(p1.x, p1.z);
-  if (p1.y <= g1) {
-    const g0 = terrainH(p0.x, p0.z);
+  if (p1.y <= g1 && !(best && best.pit)) {
+    const gb = terrainG(p0.x, p0.z), g0 = p0.y >= gb ? gb : terrainH(p0.x, p0.z);
     const e0 = p0.y - g0, e1 = p1.y - g1, f = e0 > 0 ? e0 / (e0 - e1) : 0;
     if (!best || f < best.t) best = { t: f, fn: () => groundHit(b, new V3(lerp(p0.x, p1.x, f), lerp(p0.y, p1.y, f), lerp(p0.z, p1.z, f))) };
   }
@@ -2827,8 +3045,10 @@ function updatePlayer(dt) {
   const sy = Math.sin(P.yaw), cy = Math.cos(P.yaw), vlt = vaultTick(dt, P.sprint);
   if (vlt) P.sprint = true;   // оружие опущено, пока руки заняты
   else {
+    const x0 = P.x, z0 = P.z;
     P.x += (mx * cy - my * sy) * sp * dt;
     P.z += (-mx * sy - my * cy) * sp * dt;
+    if (PITS.length && !(HOOK.chute)) pitWalk(x0, z0, dt, Math.hypot(mx, my), mx, my);
   }
   if (HOOK.battle) { P.x = clamp(P.x, -700, 700); P.z = clamp(P.z, -2300, 560); } else { P.x = clamp(P.x, -160, 160); P.z = clamp(P.z, -320, 90); }
   if (vlt) { /* высоту ведёт перелезание */ }
@@ -3844,7 +4064,7 @@ function renderScene(cam) {
   if (POST.on) { renderer.setRenderTarget(null); renderer.render(POST.scene, POST.cam); }
 }
 window.SS = { opsOff, PAD, held: () => fireHeld,
-  THREE, V3, scene, camera, terrainH, S, P, AIM, STANCE, HOOK, SHAKE, HM, LRF, COND, RIFLES, TUR, STATS, UNIT, BR,
+  THREE, V3, scene, camera, terrainH, terrainG, PITS, pitAt, pitSeg, pitAdd, pitClear, pitExit, S, P, AIM, STANCE, HOOK, SHAKE, HM, LRF, COND, RIFLES, TUR, STATS, UNIT, BR,
   clamp, lerp, smooth, gauss, vnoise, windAt, stdElev, zeroAngle, mvNow, spawnBullet, killBullet, spawnPuff, spawnSpark, fxPuff, fxGlow,
   say,
   setWeather: (id) => { if (!WEATHER[id]) return; DN.on = false; S.weather = id; applyConditions(); applyWeatherVisuals(); },

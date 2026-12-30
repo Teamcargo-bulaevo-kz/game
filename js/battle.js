@@ -5,7 +5,7 @@
 'use strict';
 const SS = window.SS;
 if (!SS) return;
-const { THREE, V3, scene, camera, terrainH, S, P, AIM, HOOK, LRF, COND, RIFLES, TUR, STATS, SHAKE, HM, clamp, lerp, gauss } = SS;
+const { THREE, V3, scene, camera, terrainH, terrainG, PITS, S, P, AIM, HOOK, LRF, COND, RIFLES, TUR, STATS, SHAKE, HM, clamp, lerp, gauss } = SS;
 const $ = (id) => document.getElementById(id);
 const TAU = Math.PI * 2;
 const W_ = (id) => RIFLES.find((r) => r.id === id);
@@ -549,6 +549,7 @@ function staticHit(p0, p1) {
     for (const bx of a) { if (bx._q === q) continue; bx._q = q; const t = segBox(bx, p0, p1); if (t != null && (best == null || t < best)) best = t; }
   }
   const ot = SS.obstHit(p0, p1); if (ot != null && (best == null || ot < best)) best = ot;
+  if (PITS.length) { const pt = SS.pitSeg(p0, p1); if (pt != null && (best == null || pt < best)) best = pt; }
   return best;
 }
 // длина пути отрезка внутри круга (лес)
@@ -581,7 +582,8 @@ function los(a, b, s1, s2) {
   const x0 = Math.min(a.x, b.x) - 8, x1 = Math.max(a.x, b.x) + 8, z0 = Math.min(a.z, b.z) - 8, z1 = Math.max(a.z, b.z) + 8;
   // рельеф — первым: дешевле всего и чаще всего закрывает
   const n = Math.min(14, 3 + Math.floor(L / 60));
-  for (let i = 1; i < n; i++) { const f = i / n; if (lerp(a.y, b.y, f) < terrainH(lerp(a.x, b.x, f), lerp(a.z, b.z, f)) + 0.2) return false; }
+  for (let i = 1; i < n; i++) { const f = i / n; if (lerp(a.y, b.y, f) < terrainG(lerp(a.x, b.x, f), lerp(a.z, b.z, f)) + (PITS.length && (i === 1 || i === n - 1) ? 0.02 : 0.2)) return false; }
+  if (PITS.length && SS.pitSeg(a, b) != null) return false;
   if (SG.dirty || SG.sig !== covers.length * 100003 + parapets.length) sgBuild();
   { const q = ++SG.q, dx = b.x - a.x, dz = b.z - a.z, m = Math.max(1, Math.ceil(Math.hypot(dx, dz) / (SG.cell * 0.5))); let lk = null;
     for (let i = 0; i <= m; i++) {
@@ -594,6 +596,7 @@ function los(a, b, s1, s2) {
   return true;
 }
 function coveredFrom(pos, blast) {
+  if (PITS.length) { const p = SS.pitAt(pos.x, pos.z); if (p) return !SS.pitAt(blast.x, blast.z, 0.1); }
   for (const pp of parapets) {
     const lx = (pos.x - pp.c.x) * pp.u.x + (pos.z - pp.c.z) * pp.u.z, lz = (pos.x - pp.c.x) * pp.n.x + (pos.z - pp.c.z) * pp.n.z;
     if (Math.abs(lx) <= pp.L + 0.5 && lz > 0.6 && lz < 3.2) return ((blast.x - pp.c.x) * pp.n.x + (blast.z - pp.c.z) * pp.n.z) < -0.9;
@@ -601,6 +604,7 @@ function coveredFrom(pos, blast) {
   return false;
 }
 function inTrench(pos) {
+  if (PITS.length && SS.pitAt(pos.x, pos.z)) return true;
   for (const pp of parapets) {
     const lx = (pos.x - pp.c.x) * pp.u.x + (pos.z - pp.c.z) * pp.u.z, lz = (pos.x - pp.c.x) * pp.n.x + (pos.z - pp.c.z) * pp.n.z;
     if (Math.abs(lx) <= pp.L + 0.4 && lz > 0.6 && lz < 3.2) return true;
@@ -619,7 +623,9 @@ function climbY(x, z) {
 HOOK.climbY = (x, z) => (B.active ? climbY(x, z) : 0);
 // перелезть через низкую стенку перед игроком: куда и какой высоты; null — нечего или нельзя
 const VLT_H = 1.35, VLT_W = 1.3;
+HOOK.pitFree = (x, z) => !solidAt(x, z, 0.3) && !VEH.some((v) => Math.hypot(v.pos.x - x, v.pos.z - z) < v.K.len / 2 + 0.2);
 HOOK.vault = function (dx, dz, run) {
+  if (PITS.length && SS.pitAt(P.x, P.z)) return SS.pitExit(dx, dz);
   if (!B.active || !PL.alive || PL.downed || PL.robot || B.veh || B.mounted || B.mortarMode || B.drag || (B.pElev || 0) > 0.3 || (HOOK.limp || 0) >= 2) return null;
   let best = null, bd = run ? 0.8 : 1.2;   // места у стенки — в метре от неё
   for (const s of SOLID) {
@@ -1171,14 +1177,14 @@ function downHuman(u, by, dir, blast) {
   const fwd = new V3(-Math.sin(u.yaw), 0, -Math.cos(u.yaw));
   const fromFront = dir ? fwd.dot(dir) < 0 : true;
   const inT = inTrench(u.pos);
-  const opts = blast ? ['back', 'side', 'front'] : fromFront ? (inT ? ['sit', 'knees', 'back', 'side'] : ['back', 'knees', 'side', 'back']) : ['front', 'side', 'front'];
+  const opts = PITS.length && SS.pitAt(u.pos.x, u.pos.z) ? ['sit', 'knees'] : blast ? ['back', 'side', 'front'] : fromFront ? (inT ? ['sit', 'knees', 'back', 'side'] : ['back', 'knees', 'side', 'back']) : ['front', 'side', 'front'];
   u.pose = pickR(opts);
   const D = DOWN_H[u.pose];
   if (u.pose === 'sit' && inT) u.yaw += Math.PI;
   const f2 = new V3(-Math.sin(u.yaw), 0, -Math.cos(u.yaw));
   const fd = D.fall === 'back' ? f2.clone().negate() : D.fall === 'front' ? f2.clone() : new V3(Math.cos(u.yaw), 0, -Math.sin(u.yaw)).multiplyScalar(Math.random() < 0.5 ? 1 : -1);
   startFall(u, fd, blast ? rnd(2, 3.5) : rnd(0.3, 0.9), D.max, 0.9);
-  if (blast && dir) u.slide.copy(dir).setY(0).normalize().multiplyScalar(rnd(2, 4));
+  if (blast && dir && !(PITS.length && SS.pitAt(u.pos.x, u.pos.z))) u.slide.copy(dir).setY(0).normalize().multiplyScalar(rnd(2, 4));
   u.writhe = Math.random() < 0.55;
   if (!u.gone.has('gun')) { u.gone.add('gun'); addDrop(u); }
   SS.spawnPuff(_v2.set(u.pos.x, u.pos.y + 1.1, u.pos.z), 0x6b0d0d, 0.45, 0.9, 2, 0.1, 0.05);
@@ -1349,6 +1355,7 @@ function bleedUI() {
 // упор оружия на укрытии: верх стенки/мешков/бруствера на уровне груди прямо перед стволом
 HOOK.restAt = function () {
   const fx = -Math.sin(P.yaw), fz = -Math.cos(P.yaw), ey = terrainH(P.x, P.z) + P.eye;
+  if (PITS.length && P.stance === 0 && SS.pitAt(P.x, P.z)) return !SS.pitAt(P.x + fx * 1.25, P.z + fz * 1.25);   // локти на бруствере
   for (const d of [0.45, 0.7]) {
     const x = P.x + fx * d, z = P.z + fz * d;
     const th = terrainH(x, z); if (th > ey - 0.45 && th < ey - 0.08) return true;
@@ -1485,7 +1492,7 @@ function explode(pt, power, opts) {
     if (u.veh) k *= vHid(u) ? u.veh.K.blast : 0.8;
     const dir = new V3().subVectors(u.pos, pt).setY(0.3).normalize();
     if (!isBot(u)) {
-      if (u.crouch > 0.5 && coveredFrom(u.pos, pt)) k *= 0.15;
+      if (coveredFrom(u.pos, pt)) k *= u.crouch > 0.5 ? 0.15 : PITS.length && SS.pitAt(u.pos.x, u.pos.z) ? 0.45 : 1;
       if (B.match) { u.lastAtk = opts.owner || (opts.by === 'player' ? PL : null); u.lastWeap = opts.weap === 'mine' ? 'мина' : opts.weap === '2a42' ? '30 мм' : opts.weap === 'atgm' ? 'ПТУР' : opts.weap === 'grenade' ? 'граната' : opts.weap === 'mortar' || opts.weap === 'art' ? 'миномёт' : 'РПГ'; u.lastZone = 'blast'; if (opts.by === 'player') u.plHitT = B.t; }
       hurtHuman(u, 140 * power * k, opts.by, dir, true);
       u.supp += 4;
@@ -1506,7 +1513,7 @@ function explode(pt, power, opts) {
   if (PL.alive && B.active && !(ffTeam && ffTeam === PL.team && opts.owner !== PL)) {
     const d = pt.distanceTo(_v2.set(P.x, PL.pos.y + 0.9, P.z));
     if (d < R) {
-      let k = Math.pow(1 - d / R, 1.5); if (P.eye < 1.2 && coveredFrom(PL.pos, pt)) k *= 0.15; else if (P.eye < 1.2 && inTrench(PL.pos)) k *= 0.3; if (indoorAt(PL.pos) && !indoorAt(pt)) k *= 0.25; if (B.veh) k *= B.veh.seat === 'gun' && B.veh.v.K.open ? 0.8 : B.veh.v.K.blast;
+      let k = Math.pow(1 - d / R, 1.5); if (P.eye < 1.2 && coveredFrom(PL.pos, pt)) k *= 0.15; else if (P.eye < 1.2 && inTrench(PL.pos)) k *= 0.3; else if (PITS.length && SS.pitAt(P.x, P.z) && coveredFrom(PL.pos, pt)) k *= 0.45; if (indoorAt(PL.pos) && !indoorAt(pt)) k *= 0.25; if (B.veh) k *= B.veh.seat === 'gun' && B.veh.v.K.open ? 0.8 : B.veh.v.K.blast;
       if (PL.robot) ['torso', 'legs', 'armL', 'armR', 'head'].forEach((z) => hurtPlayerRobot(z, 0, pt, 55 * power * k));
       else { { PL.atkT = B.t; PL.lastAtk = opts.owner || (opts.by === 'player' ? PL : null); PL.lastWeap = opts.weap === 'grenade' ? 'граната' : opts.weap === 'mortar' || opts.weap === 'art' ? 'миномёт' : 'РПГ'; PL.lastZone = 'blast'; } hurtPlayer(130 * power * k, pt, 'blast'); }
     }
@@ -1570,11 +1577,11 @@ HOOK.collide = function (b, p0, p1) {
     if ((u.pos.z - p0.z > 2.6 && u.pos.z - p1.z > 2.6) || (u.pos.z - p0.z < -2.6 && u.pos.z - p1.z < -2.6)) continue;
     if ((u.pos.x - p0.x > 2.6 && u.pos.x - p1.x > 2.6) || (u.pos.x - p0.x < -2.6 && u.pos.x - p1.x < -2.6)) continue;
     const h = unitHitTest(u, p0, p1);
-    if (h && (!best || h.t < best.t)) best = { t: h.t, fn: () => bulletHitsUnit(b, u, h) };
+    if (h && (!best || h.t < best.t)) best = { t: h.t, pit: PITS.length > 0 && !!SS.pitAt(u.pos.x, u.pos.z), fn: () => bulletHitsUnit(b, u, h) };
   }
   if (PL.alive && !b.player && b.team !== PL.team) {
     const h = playerZoneHit(p0, p1);
-    if (h && (!best || h.t < best.t)) best = { t: h.t, fn: () => {
+    if (h && (!best || h.t < best.t)) best = { t: h.t, pit: PITS.length > 0 && !!SS.pitAt(P.x, P.z), fn: () => {
       const v = b.v.length(), E = 0.5 * b.rf.g / 1000 * v * v;
       if (PL.robot) { sparks(new V3().lerpVectors(p0, p1, h.t), 2, 0.2); hurtPlayerRobot(h.zone, E, b.origin); }
       else { PL.lastAtk = b.owner || null; PL.lastWeap = (b.rf && b.rf.name) || ''; PL.lastZone = h.zone; PL.atkT = B.t; hurtPlayer(humanDamage(h.zone, E) * 0.7, b.origin, h.zone); }
@@ -2575,7 +2582,7 @@ function moveUnit(u, dt, speed) {
   u.pos.x += u.vel.x * dt; u.pos.z += u.vel.z * dt;
   unitSolidPush(u.pos, 0.3);
   const cy = climbY(u.pos.x, u.pos.z);
-  u.pos.y = terrainH(u.pos.x, u.pos.z) + cy * (isBot(u) ? 1.25 : 1);
+  { const ty = terrainH(u.pos.x, u.pos.z) + cy * (isBot(u) ? 1.25 : 1), dy = ty - u.pos.y; if (PITS.length && Math.abs(dy) > 0.25 && Math.abs(dy) < 2) { u.pos.y += Math.sign(dy) * Math.min(Math.abs(dy), dt * (dy > 0 ? 2.6 : 5)); if (dy > 0) u.cs *= Math.exp(-dt * 6); } else u.pos.y = ty; }
   u.yaw += angDiff(faceYaw(d.x, d.z), u.yaw) * Math.min(1, dt * 6);
   return false;
 }
@@ -4489,24 +4496,71 @@ HOOK.build = function () {
   }, 0.97);
   if (ok) feed('Окапываюсь… (не двигайтесь)', 'me');
 };
-// лопатка: одиночный окоп — бруствер подковой (спереди и по бокам), без мешков; 3 окопа за бой
+// лопатка: окоп — яма в земле с земляным бруствером. Стоя видно и можно стрелять поверх, сидя — скрыт полностью.
+// Повторное нажатие в окопе удлиняет его в ту сторону, куда смотрит боец (ход сообщения). Сил — на 4 участка за бой
+function pitBad(x, z, a, hl, hw, me) {
+  const ux = Math.cos(a), uz = -Math.sin(a), nx = Math.sin(a), nz = Math.cos(a), pt = (l, w) => [x + ux * l + nx * w, z + uz * l + nz * w];
+  let lo = 1e9, hi = -1e9;
+  for (const l of [-hl - 0.6, 0, hl + 0.6]) for (const w of [-hw - 0.6, 0, hw + 0.6]) {
+    const [qx, qz] = pt(l, w), h = terrainG(qx, qz); lo = Math.min(lo, h); hi = Math.max(hi, h);
+    if (climbY(qx, qz) > 0.2 || indoorAt({ x: qx, z: qz })) return 'Здесь не копать';
+    if (solidAt(qx, qz, 0.15)) return 'Мешает стена или мешки';
+    for (const pp of parapets) if (Math.abs(pp.c.x - qx) < 6 && Math.abs(pp.c.z - qz) < 6) { const lx = (qx - pp.c.x) * pp.u.x + (qz - pp.c.z) * pp.u.z, lz = (qx - pp.c.x) * pp.n.x + (qz - pp.c.z) * pp.n.z; if (Math.abs(lx) < pp.L + 0.3 && Math.abs(lz) < 1.3) return 'Мешает бруствер траншеи'; }
+  }
+  if (hi - lo > 1.3) return 'Слишком крутой склон';
+  if (lo < 0.3 || (SS.riverZ && Math.abs(z - SS.riverZ(x)) < 12)) return 'Слишком близко к воде — окоп зальёт';
+  if (B.match && !inArena({ x, z }, 2)) return 'Здесь нельзя строить';
+  for (const w of [-hw, 0, hw]) { const A = pt(-hl - 0.2, w), C = pt(hl + 0.2, w); _vs0.set(A[0], terrainG(A[0], A[1]) + 0.4, A[1]); _vs1.set(C[0], terrainG(C[0], C[1]) + 0.4, C[1]); if (SS.obstHit(_vs0, _vs1) != null) return 'Мешают корни дерева'; }
+  for (const v of VEH) if (Math.hypot(v.pos.x - x, v.pos.z - z) < v.K.len / 2 + hl) return 'Мешает техника';
+  for (const u of units) if (u !== me && u.down && !u.dead && !u.evac && Math.hypot(u.pos.x - x, u.pos.z - z) < hl + 0.8) return 'Мешает раненый';
+  return '';
+}
+// вырыть участок окопа и завести в нём места для бойцов; o: {len, wid, D, wood}
+function pitCell(x, z, a, o) {
+  o = Object.assign({ len: 2.2, wid: 1.25, D: 1.1 }, o);
+  const [p] = SS.pitAdd([Object.assign({ x, z, a }, o)]), u = new V3(p.ux, 0, p.uz), n = new V3(p.nx, 0, p.nz), pts = [], k = Math.max(1, Math.round(o.len / 2));
+  for (let i = 0; i < k; i++) { const l = k > 1 ? -p.hl + 0.7 + (p.hl * 2 - 1.4) * i / (k - 1) : 0, w = -p.hw + 0.5, qx = x + p.ux * l + p.nx * w, qz = z + p.uz * l + p.nz * w; pts.push({ pos: new V3(qx, terrainH(qx, qz), qz), yaw: a, used: null, pit: p }); }
+  const cv = { c: new V3(x, terrainG(x, z), z), u, n, mn: [-p.hl, -1.6, -0.3], mx: [p.hl, -1.5, 0.3], h: 0.3, pts: { h: pts, r: pts }, ns: true, struct: true, pit: p };
+  covers.push(cv); BUILT.covers.push(cv); SG.dirty = true; if (B.mspots) B.mspots.push(...pts);
+  return cv;
+}
 HOOK.dig = function () {
   if (!canDig(true)) return;
-  PL.holes = PL.holes == null ? 3 : PL.holes;
-  if (PL.holes <= 0) { feed('Сил копать больше нет — используйте мешки или готовые траншеи', 'bad'); return; }
-  const x0 = P.x, z0 = P.z, yaw = P.yaw;
-  const ok = SS.startAction('dig', 9, () => {
+  PL.holes = PL.holes == null ? 4 : PL.holes;
+  if (PL.holes <= 0) { feed('Сил копать больше нет — используйте мешки или готовые окопы', 'bad'); return; }
+  if (P.jy > 0.05) return;
+  const x0 = P.x, z0 = P.z, yaw = P.yaw, in0 = SS.pitAt(x0, z0), fx = -Math.sin(yaw), fz = -Math.cos(yaw);
+  const plan = () => {
+    if (!in0) { const o = { x: x0 + fx * 0.1, z: z0 + fz * 0.1, a: yaw, len: 2.2, wid: 1.25 }; return Object.assign(o, { bad: pitBad(o.x, o.z, o.a, 1.1, 0.625, PL) }); }
+    // удлинение: от стенки, в которую смотрит боец; ход идёт вдоль взгляда, бруствер остаётся со стороны противника
+    let d = 0; while (d < 9 && SS.pitAt(x0 + fx * d, z0 + fz * d)) d += 0.1;
+    if (d >= 9) return { bad: 'Окоп и так длинный — встаньте у края' };
+    if (d > 1.6) return { bad: 'Подойдите к стенке, куда копать дальше' };
+    let a = yaw + Math.PI / 2; if (Math.sin(a) * in0.nx + Math.cos(a) * in0.nz < 0) a -= Math.PI;
+    const len = 2.8, c = d - 0.35 + len / 2, o = { x: x0 + fx * c, z: z0 + fz * c, a, len, wid: 1.15 };
+    return Object.assign(o, { bad: pitBad(o.x + fx * 0.3, o.z + fz * 0.3, a, len / 2 - 0.3, 0.575, PL) });
+  };
+  const p0 = plan(); if (p0.bad) { feed(p0.bad, 'bad'); return; }
+  const ok = SS.startAction('dig', in0 ? 7 : 9, () => {
     if (!canDig(false)) return;
     if (Math.hypot(P.x - x0, P.z - z0) > 1.2) { feed('Работа прервана: вы отошли', 'bad'); return; }
-    const fx = -Math.sin(yaw), fz = -Math.cos(yaw), rx = Math.cos(yaw), rz = -Math.sin(yaw);
-    const put = (x, z, a, L) => { const gy = terrainH(x, z); bagWall(x, z, a, L, 0.7, gy); };
-    put(x0 + fx * 1.1, z0 + fz * 1.1, yaw, 2.2);
-    put(x0 + rx * 1.15 + fx * 0.2, z0 + rz * 1.15 + fz * 0.2, yaw + Math.PI / 2, 1.4);
-    put(x0 - rx * 1.15 + fx * 0.2, z0 - rz * 1.15 + fz * 0.2, yaw + Math.PI / 2, 1.4);
-    PL.holes--; feed('Окоп готов (осталось сил на ' + PL.holes + '). Сидя или лёжа — укрыт спереди и с флангов', 'me');
+    const o = plan(); if (o.bad) { feed(o.bad, 'bad'); return; }
+    const h0 = terrainH(P.x, P.z); pitCell(o.x, o.z, o.a, o); P.jy += Math.max(0, h0 - terrainH(P.x, P.z)); PL.holes--;
+    for (let i = 0; i < 5; i++) SS.spawnPuff(_v.set(o.x + gauss() * 0.7, terrainG(o.x, o.z) + 0.3, o.z + gauss() * 0.7), 0x6b5236, 0.5, 1.1, 2, 0.4, 0.3);
+    feed(in0 ? 'Ход прорыт (сил ещё на ' + PL.holes + ')' : 'Окоп готов. Стоя — стреляете поверх бруствера, сидя — вас не видно. «ОКОП» ещё раз — удлинить (сил на ' + PL.holes + ')', 'me');
+    if (B.match) xpGain(5, 'Укрытие');
   }, 0.97);
-  if (ok) feed('Копаю окоп лопаткой… 9 с (не двигайтесь)', 'me');
+  if (ok) feed(in0 ? 'Копаю ход дальше… 7 с' : 'Рою окоп… 9 с (не двигайтесь)', 'me');
 };
+// бойцы, под которыми вырыли окоп, опускаются на дно
+function pitSettle(dt) {
+  if (!PITS.length) return;
+  for (const u of units) {
+    if (u.veh || u.chute || u.state === 'move' || u.vcasIn) continue;
+    const p = SS.pitAt(u.pos.x, u.pos.z); if (!p) continue;
+    const dy = terrainH(u.pos.x, u.pos.z) - u.pos.y; if (dy < -0.01) u.pos.y += Math.max(dy, -dt * 4); else if (dy > 0) u.pos.y += Math.min(dy, dt * 3);
+  }
+}
 // ФОБ: передовая база отделения — 3 стенки буквой П и радиостанция; работает как постоянная точка высадки
 const fobGeo = merge([BX(0.5, 0.36, 0.34, 0, 0.18, 0, 0x3f4732), BX(0.44, 0.22, 0.3, 0, 0.47, 0, 0x2f3528), CY(0.012, 0.006, 2.6, 0.16, 1.6, 0.05, 0x1d1d1d), BX(0.2, 0.1, 0.05, -0.08, 0.62, 0.16, 0x9bdc5a)]);
 HOOK.buildFob = function () {
@@ -4531,7 +4585,7 @@ HOOK.buildFob = function () {
   }, 0.97);
   if (ok) feed('Разворачиваю ФОБ… (8 с, не двигайтесь)', 'me');
 };
-// боты окапываются: на позиции без контакта стрелок кладёт стенку из мешков перед собой (4,5 с), лицом к противнику
+// боты окапываются: на позиции без контакта стрелок за 9 секунд роет себе ячейку, лицом к противнику
 const DIG_MAX = 12;
 function digDir(u) {
   let best = null, bd = 1e9; for (const q of TK[u.team].values()) { if (B.t - q.t > 90) continue; const d = q.pos.distanceTo(u.pos); if (d < bd && d > 40) { bd = d; best = q.pos; } }
@@ -4548,7 +4602,7 @@ function aiDigTick() {
   for (const u of units) {
     if (u.digAt) {   // идёт работа
       if (!u.alive || u.down || u.state === 'move' || u.target || B.t - (u.hitT || -99) < 3) { u.digAt = null; continue; }
-      if (B.t >= u.digAt.t) { const d = u.digAt; u.digAt = null; if (digSpotAt(d.x, d.z, d.ang, 1.2)) { bagWall(d.x, d.z, d.ang, 2.4, 1.0, terrainHmin(d.x, d.z, d.ang, 1.2)); B.digN[u.team]++; u.dug = (u.dug || 0) + 1; if (isFriend(u.team) && u.squad === PL.squad) feed(clsName(u.cls) + ': окопался', 'me'); } }
+      if (B.t >= u.digAt.t) { const d = u.digAt; u.digAt = null; if (!pitBad(d.x, d.z, d.ang, 0.95, 0.6, u)) { pitCell(d.x, d.z, d.ang, { len: 1.9, wid: 1.2, D: 1.0 }); u.crouchT = 1; B.digN[u.team]++; u.dug = (u.dug || 0) + 1; if (isFriend(u.team) && u.squad === PL.squad) feed(clsName(u.cls) + ': окоп готов', 'me'); } }
       continue;
     }
     if (B.digN[u.team] >= DIG_MAX || u.dug || !u.alive || u.down || isBot(u) || u.veh || u.nest || u.mortar || u.mortarU || u.carry || u.chute || u.state === 'move' || u.state === 'camp' || u.target) continue;
@@ -4556,9 +4610,9 @@ function aiDigTick() {
     if (covers.some((cv) => Math.abs(cv.c.x - u.pos.x) < 4 && Math.abs(cv.c.z - u.pos.z) < 4)) continue;   // укрытие уже есть рядом
     const tg = digDir(u); if (!tg) continue;
     const dx = tg.x - u.pos.x, dz = tg.z - u.pos.z, l = Math.hypot(dx, dz) || 1, ang = faceYaw(dx, dz);
-    const x = u.pos.x + dx / l * 1.3, z = u.pos.z + dz / l * 1.3;
-    if (!digSpotAt(x, z, ang, 1.2) || solidAt(x, z, 0.3)) continue;
-    u.digAt = { x, z, ang, t: B.t + 4.5 }; u.crouchT = 1;
+    const x = u.pos.x, z = u.pos.z;
+    if (PITS.length > 26 || pitBad(x, z, ang, 0.95, 0.6, u)) continue;
+    u.digAt = { x, z, ang, t: B.t + 9 }; u.crouchT = 1;
   }
 }
 function terrainHmin(x, z, ang, hl) { const ux = Math.cos(ang), uz = -Math.sin(ang); return Math.min(terrainH(x, z), terrainH(x + ux * hl, z + uz * hl), terrainH(x - ux * hl, z - uz * hl)); }
@@ -4574,6 +4628,7 @@ function clearBuilt() {
   for (const cv of BUILT.covers) { const i = covers.indexOf(cv); if (i >= 0) covers.splice(i, 1); } SG.dirty = true;
   for (const so of BUILT.solids) { const i = SOLID.indexOf(so); if (i >= 0) SOLID.splice(i, 1); }
   if (BUILT.n0 >= 0) { nBags = BUILT.n0; bagMesh.count = nBags; bagMesh.instanceMatrix.needsUpdate = true; }
+  SS.pitClear();
   BUILT.n0 = -1; BUILT.covers.length = 0; BUILT.solids.length = 0;
 }
 // --- захват точек ---
@@ -4726,6 +4781,7 @@ function drawSector(c, W, H, sel) {
   c.strokeStyle = 'rgba(90,140,170,.85)'; c.lineWidth = Math.max(2, 22 * k); c.beginPath();
   for (let x = r[0]; x <= r[2]; x += 20) { const z = SS.riverZ(x); if (x === r[0]) c.moveTo(X(x), Y(z)); else c.lineTo(X(x), Y(z)); } c.stroke();
   c.fillStyle = 'rgba(230,220,190,.3)'; for (const cv of covers) if (cv.struct && cv.c.x > r[0] && cv.c.x < r[2] && cv.c.z > r[1] && cv.c.z < r[3]) { c.save(); c.translate(X(cv.c.x), Y(cv.c.z)); c.rotate(Math.atan2(cv.u.z, cv.u.x)); c.fillRect(-cv.mx[0] * k, -Math.max(0.8, cv.mx[2]) * k, Math.max(1.5, cv.mx[0] * 2 * k), Math.max(1.5, Math.max(0.8, cv.mx[2]) * 2 * k)); c.restore(); }
+  for (const q of PITS) if (q.x > r[0] && q.x < r[2] && q.z > r[1] && q.z < r[3]) { c.save(); c.translate(X(q.x), Y(q.z)); c.rotate(-q.a); c.fillStyle = '#8a6a42'; const w = Math.max(5, q.hl * 2 * (X(1) - X(0))); c.fillRect(-w / 2, -1.5, w, 3); c.restore(); }
   c.fillStyle = 'rgba(150,120,80,.8)'; for (const pp of parapets) if (pp.c.x > r[0] && pp.c.x < r[2] && pp.c.z > r[1] && pp.c.z < r[3]) c.fillRect(X(pp.c.x) - 1, Y(pp.c.z) - 1, 2, 2);
   // линия цепочки
   c.strokeStyle = 'rgba(240,230,200,.25)'; c.lineWidth = 1.5; c.setLineDash([4, 4]); c.beginPath(); B.pts.forEach((p, i) => { if (i) c.lineTo(X(p.pos.x), Y(p.pos.z)); else c.moveTo(X(p.pos.x), Y(p.pos.z)); }); c.stroke(); c.setLineDash([]);
@@ -6157,8 +6213,8 @@ const vHid = (u) => !!(u.veh && !(u.seat === 'gun' && u.veh.K.open));   // бо�
 // высота, наклон и крен по четырём точкам опоры; коробки попаданий — за корпусом
 function vehGround(v, k) {
   const K = v.K, fx = -Math.sin(v.yaw), fz = -Math.cos(v.yaw), rx = Math.cos(v.yaw), rz = -Math.sin(v.yaw), hl = K.len * 0.36, hw = K.wid * 0.4;
-  const hf = terrainH(v.pos.x + fx * hl, v.pos.z + fz * hl), hb = terrainH(v.pos.x - fx * hl, v.pos.z - fz * hl), hr = terrainH(v.pos.x + rx * hw, v.pos.z + rz * hw), hL = terrainH(v.pos.x - rx * hw, v.pos.z - rz * hw);
-  let y = Math.max((hf + hb + hr + hL) / 4, terrainH(v.pos.x, v.pos.z) - 0.05);
+  const hf = terrainG(v.pos.x + fx * hl, v.pos.z + fz * hl), hb = terrainG(v.pos.x - fx * hl, v.pos.z - fz * hl), hr = terrainG(v.pos.x + rx * hw, v.pos.z + rz * hw), hL = terrainG(v.pos.x - rx * hw, v.pos.z - rz * hw);
+  let y = Math.max((hf + hb + hr + hL) / 4, terrainG(v.pos.x, v.pos.z) - 0.05);
   v.swim = K.swim && y < -2.25; if (v.swim) y = -2.25 + Math.sin(B.t * 1.3 + v.pos.x) * 0.04;   // БТР плавает: корпус над водой
   const kk = Math.min(1, k);
   v.pos.y += (y - v.pos.y) * kk;
@@ -6175,7 +6231,7 @@ function vehWheels(v, full) {
   v.wheels.forEach((w, i) => {
     if (full || ((i + v.wT) & 1) === 0) {
       const wx = v.pos.x + w.x * c + w.z * s, wz = v.pos.z - w.x * s + w.z * c, plane = v.pos.y + K.wr - w.z * sp + w.x * sr;
-      const want = v.swim ? -0.25 : clamp(terrainH(wx, wz) + K.wr - plane, -0.2, 0.16);
+      const want = v.swim ? -0.25 : clamp(terrainG(wx, wz) + K.wr - plane, -0.2, 0.16);
       w.dy += (want - w.dy) * (full ? 1 : 0.5);
     }
     _wd.position.set(w.x, K.wr + w.dy, w.z); _wd.rotation.set(w.rot, w.f ? -v.steer * w.f : 0, 0); _wd.updateMatrix(); v.wim.setMatrixAt(i, _wd.matrix);
@@ -6186,7 +6242,7 @@ function seatPos(v, seat, out) { const s = v.K.seats[seat] || v.K.seats.pass, c 
 const _vc = [], _vs0 = new V3(), _vs1 = new V3();
 // упрётся ли машина во что-нибудь в новом положении: дома, стенки, валуны, деревья, другая техника, край карты
 function vehBlocked(v, x, z, yaw) {
-  const K = v.K, hl = K.len / 2, hw = K.wid / 2, c = Math.cos(yaw), s = Math.sin(yaw), gy = terrainH(x, z) + 0.75;
+  const K = v.K, hl = K.len / 2, hw = K.wid / 2, c = Math.cos(yaw), s = Math.sin(yaw), gy = terrainG(x, z) + 0.75;
   if (B.match && !inArena({ x, z }, 3)) return 'edge';
   if (!B.match && (Math.abs(x) > 690 || z < -2290 || z > 550)) return 'edge';
   if (B.match && ADVM()) { const eb = B.wm[enemyTeam(v.team)]; if (Math.hypot(x - eb[0], z - eb[1]) < 55) return 'edge'; }
@@ -6207,7 +6263,7 @@ function vehDrive(v, thr, str, dt) {
   if (v.K.air) { heliFly(v, thr, str, dt); return; }
   const K = v.K, S0 = v.sys;
   if (!v.alive) { thr = 0; str = 0; }
-  const gh = terrainH(v.pos.x, v.pos.z), wet = gh < -0.9, swim = v.swim, mud = wet && !swim;
+  const gh = terrainG(v.pos.x, v.pos.z), wet = gh < -0.9, swim = v.swim, mud = wet && !swim;
   const grip = K.grip * (0.6 + 0.4 * S0.whl) * (mud ? 0.72 : 1) * (swim ? 0.25 : 1), gG = grip * 9.8;
   // --- руль: максимальный угол уменьшается с ростом скорости, поворачивается с конечной скоростью
   const sAbs = Math.abs(v.sp);
@@ -6300,10 +6356,11 @@ function vehRunOver(v) {
   const loc = (p) => { const dx = p.x - v.pos.x, dz = p.z - v.pos.z; return [dx * c - dz * s, dx * s + dz * c]; };
   for (const u of units) {
     if (!u.alive || u.veh || Math.abs(u.pos.x - v.pos.x) > 6 || Math.abs(u.pos.z - v.pos.z) > 6) continue;
+    if (PITS.length && SS.pitAt(u.pos.x, u.pos.z)) { u.crouchT = 1; u.supp = Math.max(u.supp, 3); continue; }   // машина проходит над окопом
     const [lx, lz] = loc(u.pos); if (Math.abs(lx) > hw || Math.abs(lz) > hl || (u.runT || 0) > B.t) continue;
     u.runT = B.t + 0.8; hurtHuman(u, 25 + Math.abs(v.sp) * 9, byPl ? 'player' : '', new V3(-Math.sin(v.yaw), 0.4, -Math.cos(v.yaw)), true);
   }
-  if (PL.alive && !B.veh && (PL.runT || 0) < B.t) { const [lx, lz] = loc(PL.pos); if (Math.abs(lx) < hw && Math.abs(lz) < hl) { PL.runT = B.t + 0.8; hurtPlayer(20 + Math.abs(v.sp) * 8, v.pos); } }
+  if (PL.alive && !B.veh && (PL.runT || 0) < B.t && !(PITS.length && SS.pitAt(P.x, P.z) && P.stance > 0)) { const [lx, lz] = loc(PL.pos); if (Math.abs(lx) < hw && Math.abs(lz) < hl) { PL.runT = B.t + 0.8; hurtPlayer(20 + Math.abs(v.sp) * 8, v.pos); } }
 }
 // пешком сквозь корпус не пройти: выталкиваем игрока и бойцов
 function vehPush(p, r) {
@@ -6431,7 +6488,7 @@ function vehSmoke(v) {
   for (let i = 0; i < n; i++) {
     const a = ty + (i - (n - 1) / 2) * 0.42 + gauss() * 0.04, d = rnd(27, 33);
     const x = v.pos.x - Math.sin(a) * d, z = v.pos.z - Math.cos(a) * d;
-    VSQ.push({ t: B.t + 0.9 + i * 0.12, p: new V3(x, terrainH(x, z), z) });
+    VSQ.push({ t: B.t + 0.9 + i * 0.12, p: new V3(x, terrainG(x, z), z) });
   }
   flashFX(mz, true); sparks(mz, 0, 0.25);
   const AC = SS.getAC(), dd = mz.distanceTo(camera.position);
@@ -6585,9 +6642,9 @@ function vehCrew(u, dt) {
 // рубеж спешивания: за складкой, откуда точку и подступы за ней не видно; гребней избегаем
 function rideSpot(v, tgt, nx, nz) {
   if (v.rsT === tgt && v.rsP) return v.rsP;
-  let best = null, bs = 1e9; const e = new V3(tgt.x, terrainH(tgt.x, tgt.z) + 2, tgt.z), far = new V3(tgt.x - nx * 220, 0, tgt.z - nz * 220); far.y = terrainH(far.x, far.z) + 2.5;
+  let best = null, bs = 1e9; const e = new V3(tgt.x, terrainG(tgt.x, tgt.z) + 2, tgt.z), far = new V3(tgt.x - nx * 220, 0, tgt.z - nz * 220); far.y = terrainG(far.x, far.z) + 2.5;
   for (let a = -5; a <= 5; a++) for (const R of [130, 165, 200, 240]) {
-    const an = a * 0.16, c = Math.cos(an), s = Math.sin(an), p = new V3(tgt.x + (nx * c - nz * s) * R, 0, tgt.z + (nx * s + nz * c) * R); clampArena(p, 10); p.y = terrainH(p.x, p.z);
+    const an = a * 0.16, c = Math.cos(an), s = Math.sin(an), p = new V3(tgt.x + (nx * c - nz * s) * R, 0, tgt.z + (nx * s + nz * c) * R); clampArena(p, 10); p.y = terrainG(p.x, p.z);
     if (Math.abs(p.z - SS.riverZ(p.x)) < 16 || covers.some((k) => Math.abs(k.c.x - p.x) < 9 && Math.abs(k.c.z - p.z) < 9)) continue;
     const q = p.clone(); q.y += 2.4; const sc = (los(q, e, v, null) ? 60 : 0) + (los(q, far, v, null) ? 60 : 0) + R * 0.25 + Math.abs(a) * 6 + (p.y - e.y) * 1.2 + Math.random() * 12;
     if (sc < bs) { bs = sc; best = p; }
@@ -6599,8 +6656,8 @@ const _cr = [new V3(), new V3(), new V3()];
 function crestAhead(v) {
   const t = v.rsT; if (!t || B.t < (v.crT || 0)) return false; v.crT = B.t + 0.4;
   const d = Math.hypot(t.x - v.pos.x, t.z - v.pos.z); if (d > 290 || d < 60) return false;
-  const e = _cr[0].set(t.x, terrainH(t.x, t.z) + 2.2, t.z), c = _cr[1].set(v.pos.x, v.pos.y + 2.4, v.pos.z); if (los(c, e, v, null)) return true;   // уже на виду — дальше не ехать
-  const k = 38, x = v.pos.x - Math.sin(v.yaw) * k, z = v.pos.z - Math.cos(v.yaw) * k, h = terrainH(x, z);
+  const e = _cr[0].set(t.x, terrainG(t.x, t.z) + 2.2, t.z), c = _cr[1].set(v.pos.x, v.pos.y + 2.4, v.pos.z); if (los(c, e, v, null)) return true;   // уже на виду — дальше не ехать
+  const k = 38, x = v.pos.x - Math.sin(v.yaw) * k, z = v.pos.z - Math.cos(v.yaw) * k, h = terrainG(x, z);
   return h > v.pos.y + 0.5 && los(_cr[2].set(x, h + 2.4, z), e, v, null);
 }
 function vehDest(v) {
@@ -6610,7 +6667,7 @@ function vehDest(v) {
   if (v.mode === 'wait') return null;
   if (v.mode === 'rtb' || v.hp < v.K.hp * 0.35 || v.sys.eng < 0.3) return base;
   if (v.casRet) return base;
-  if (v.cas) { const d = v.cas, a = Math.atan2(d.pos.x - v.pos.x, d.pos.z - v.pos.z); return new V3(d.pos.x - Math.sin(a) * 3, terrainH(d.pos.x, d.pos.z), d.pos.z - Math.cos(a) * 3); }
+  if (v.cas) { const d = v.cas, a = Math.atan2(d.pos.x - v.pos.x, d.pos.z - v.pos.z); return new V3(d.pos.x - Math.sin(a) * 3, terrainG(d.pos.x, d.pos.z), d.pos.z - Math.cos(a) * 3); }
   if (v.cmd) { if (B.t > v.cmd.t) v.cmd = null; else return v.cmd.pos; }
   const tgt = advAttPos(v.team), own = B.pts.find((p) => p.pos === tgt), mine = own && own.own === v.team;
   const dx = base.x - tgt.x, dz = base.z - tgt.z, d = Math.hypot(dx, dz) || 1;
@@ -6620,7 +6677,7 @@ function vehDest(v) {
   if (v.mode === 'ride' && !mine) { const q = rideSpot(v, tgt, dx / d, dz / d); if (q) return q; }
   const p = new V3(tgt.x + dx / d * stop - dz / d * lat, 0, tgt.z + dz / d * stop + dx / d * lat);
   if (B.t < v.ai.offT) { p.x += -dz / d * v.ai.off; p.z += dx / d * v.ai.off; }
-  clampArena(p, 8); p.y = terrainH(p.x, p.z);
+  clampArena(p, 8); p.y = terrainG(p.x, p.z);
   return p;
 }
 function vehGo(v, dest, dt, stopR) {
@@ -6843,7 +6900,7 @@ HOOK.vehCam = function (cam, dt) {
   B.veh.camY = P.yaw;
   const pc = clamp(P.pitch, -0.7, 0.3), d = K.camD, cy = Math.cos(pc);
   let x = v.pos.x + Math.sin(P.yaw) * cy * d, z = v.pos.z + Math.cos(P.yaw) * cy * d, y = v.pos.y + K.camH - Math.sin(pc) * d * 0.8;
-  y = Math.max(y, terrainH(x, z) + 0.7);
+  y = Math.max(y, terrainG(x, z) + 0.7);
   cam.position.set(x, y, z); cam.rotation.set(pc - 0.1, P.yaw, 0);
   return 'tp';
 };
@@ -6919,7 +6976,7 @@ function vehSpot(team, side, fwd) {
   for (let k = 0; k < 12; k++) {
     const s = side + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * 3, x = b[0] + fx * fwd - fz * s, z = b[1] + fz * fwd + fx * s;
     const yaw = faceYaw(fx, fz), tmp = { K: VK.btr, team, pos: new V3(x, 0, z) };
-    if (!vehBlocked(tmp, x, z, yaw)) return { p: new V3(x, terrainH(x, z), z), yaw };
+    if (!vehBlocked(tmp, x, z, yaw)) return { p: new V3(x, terrainG(x, z), z), yaw };
   }
   return { p: new V3(b[0] + fx * fwd, 0, b[1] + fz * fwd), yaw: faceYaw(fx, fz) };
 }
@@ -6934,7 +6991,7 @@ function vehNear(kind, team, p, yaw, side) {
   const c = Math.cos(yaw), sn = Math.sin(yaw), K = VK[kind];
   for (let k = 0; k < 14; k++) {
     const s2 = side + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * 3, f = (k % 3) * 3, x = p.x + s2 * c - f * sn, z = p.z - s2 * sn - f * c;
-    if (!vehBlocked({ K, team, pos: p }, x, z, yaw) && terrainH(x, z) > -0.5) return vehMake(kind, team, new V3(x, terrainH(x, z), z), yaw);
+    if (!vehBlocked({ K, team, pos: p }, x, z, yaw) && terrainG(x, z) > -0.5) return vehMake(kind, team, new V3(x, terrainG(x, z), z), yaw);
   }
   return null;
 }
@@ -7008,7 +7065,7 @@ function heliInit(v, G) {
   v.rot = 0; v.rotA = 0; v.vy = 0; v.land = true; v.alt = 0; v.nar = v.K.nar; v.upk = v.K.upk; v.narQ = 0; v.narT = 0; v.upkT = 0; v.pod = 1; v.aim = { pt: new V3(), D: 0, ok: true };
 }
 // опора под машиной: рельеф или поверхность воды
-const heliGnd = (x, z) => Math.max(terrainH(x, z), -1.0);
+const heliGnd = (x, z) => Math.max(terrainG(x, z), -1.0);
 // столкновения: фюзеляж и диск винта — с домами, стенами, деревьями и техникой на этой высоте
 function heliHit(v, x, y, z, yaw) {
   if (B.match && !inArena({ x, z }, 3)) return 'edge';
@@ -7375,7 +7432,7 @@ function vehGunIcon(o, W, H, D) {
 
 /* ================= ход боя ================= */
 function clearBattle() {
-  woundsReset(); droneClear(); PL.holes = 3; B.ammoRun = null; B.ammoVeh = null; B.stPush = null; B.stN = 0; B.stNK = null; B.stK = null; B.stT = null; B.stT0 = null; B.tow = null; if (towMesh) towMesh.visible = false; B.ammoT = 0; B.pows = 0; B.artAdj = null;
+  woundsReset(); droneClear(); PL.holes = 4; B.ammoRun = null; B.ammoVeh = null; B.stPush = null; B.stN = 0; B.stNK = null; B.stK = null; B.stT = null; B.stT0 = null; B.tow = null; if (towMesh) towMesh.visible = false; B.ammoT = 0; B.pows = 0; B.artAdj = null;
   mineClear(); opClear(); B.sapOn = false; PL.mines = null; PL.atm = 0;
   if (SS.dnStop) SS.dnStop();
   if (B.mBounds) { scene.remove(B.mBounds); B.mBounds = null; }
@@ -7416,8 +7473,8 @@ function opInit(cfg) {
 }
 const opMesh = (g, mat, x, z, yaw) => { const m = new THREE.Mesh(g, mat || lamV); m.position.set(x, terrainH(x, z), z); m.rotation.y = yaw || 0; m.castShadow = SHD; scene.add(m); OPX.push(m); return m; };
 // окоп-ячейка со своей позицией для бойца
-function opCell(x, z, ang, side, h) {
-  const cv = bagWall(x, z, ang, 2.4, h || 0.75, terrainH(x, z)), s = cv.pts[side || 'h'][1]; s.pp = true; return s;
+function opCell(x, z, ang, o) {
+  const cv = pitCell(x, z, ang, Object.assign({ len: 2.4, wood: true }, o)), s = cv.pts.h[cv.pts.h.length >> 1]; s.pp = true; return s;
 }
 const opPut = (u, s) => { s.used = u; u.spot = s; u.slot = s; u.home = s; u.pos.copy(s.pos); u.yaw = u.aimYaw = s.yaw; };
 function opSquad(list, name) { const g = { id: 'trio', team: 'h', name, members: list, order: 'hold', player: true, orderT: 0 }; list.forEach((u) => { u.squad = g; }); squads.push(g); PL.squad = g; return g; }
@@ -7643,7 +7700,7 @@ const azOf = (from, to) => Math.round(((-faceYaw(to.x - from.x, to.z - from.z) *
 const opBar = (k) => '<span style="color:' + (k >= 4 ? '#ff7a5c' : k >= 2 ? '#f2c94c' : '#9fdc7a') + '">Заметность <i class="opbar">' + [1, 2, 3, 4, 5].map((q) => '<i' + (q <= k ? ' class="on"' : '') + '></i>').join('') + '</i></span>';
 // лёжки: стог, куст, бревно, развалины; снайпер лежит сбоку, наполовину закрыт предметом
 function duelHides(O, n) {
-  const eye = new V3(O.me.x, O.me.y + 1.0, O.me.z), p = new V3(), list = [];
+  const eye = new V3(O.me.x, terrainG(O.me.x, O.me.z) + 0.5, O.me.z), p = new V3(), list = [];
   for (let t = 0; t < 1500 && list.length < n; t++) {
     const x = rnd(-150 - 40 * O.diff, 170 + 40 * O.diff), z = -1172 - rnd(...[[150, 270], [170, 330], [190, 380]][O.diff]), y = terrainH(x, z), sep = t < 700 ? 55 : 38;
     if (y < 0.2 || inForest({ x, z }) || list.some((h) => Math.hypot(h.pos.x - x, h.pos.z - z) < sep)) continue;
@@ -7742,15 +7799,15 @@ const OPS = {
       const O = B.op; B.wm = { name: 'Дорога', h: [-120, -1060], r: [-700, -1370] }; O.yaw = 0; O.vs = []; O.esc = 0; O.dead = 0; O.goT = 40; O.rally = new V3(-110, terrainH(-110, -1010), -1010);
       roadBuild(O);
       const X = [-205, -178, -150, -122, -92, -64, -38], cls = ['mg', 'rpg', 'rifle', 'lead', 'rpg', 'medic', O.diff < 1 ? 'rpg' : 'sniper'];
-      const list = X.map((x, i) => { const z = -1170 + (i % 2) * 5, s = opCell(x, z, 0, 'h'), u = makeUnit('h', cls[i], s.pos, 0); opPut(u, s); if (cls[i] === 'rpg') u.vet = true; return u; });
+      const list = X.map((x, i) => { const z = -1170 + (i % 2) * 5, s = opCell(x, z, 0), u = makeUnit('h', cls[i], s.pos, 0); opPut(u, s); if (cls[i] === 'rpg') u.vet = true; return u; });
       opSquad(list, 'Засада'); addCrate(-124, -1150, 0.2, true); addCrate(-60, -1152, -0.3, true);
       const kinds = [['tigr', 'btr', 'tigr'], ['tigr', 'btr', 'btr', 'bmp'], ['tigr', 'bmp', 'btr', 'btr', 'bmp']][O.diff], ps = [[2, 4, 3], [2, 5, 4, 3], [3, 4, 5, 5, 4]][O.diff];
       kinds.forEach((k, i) => convoyVeh(O, k, i, 2 + (kinds.length - 1 - i) * 8, ps[i]));
       PL.atm = 3; O.need = kinds.length - 1;
-      const me = opCell(-108, -1172, 0, 'h'); me.used = PL;
+      const me = opCell(-108, -1172, 0, { len: 5 }); me.used = PL;
       return new V3(me.pos.x, 0, me.pos.z + 0.3);
     },
-    start(O) { PL.atm = 3; feed('Противотанковые мины: ' + PL.atm + '. Перелезьте через бруствер, на дороге — кнопка «МИНА»', 'me'); },
+    start(O) { PL.atm = 3; feed('Противотанковые мины: ' + PL.atm + '. Из окопа — кнопка «ВЫЛЕЗТЬ», на дороге — «МИНА»', 'me'); },
     alarm(O, why) { O.hotT = B.t; opVolley(O, (why === 'shot' && !O.fired ? 0.35 : 1) * [1.7, 1.1, 0.9][O.diff]); cmdSay(why === 'mine' ? 'Подрыв! Огонь по колонне!' : O.seen ? 'Нас заметили! Огонь по колонне!' : 'Огонь! Бить головную и замыкающую!'); },
     act(O) {
       if (PL.atm > 0 && O.quiet && roadD(O, PL.pos)[0] < 5) return { t: 'МИНА ×' + PL.atm, go: opMine };
@@ -7951,9 +8008,9 @@ const OPS = {
     roles: { svd: { n: 'СВД', w: ['svd', 'pya'], gren: 1, kits: 3 }, sv98: { n: 'СВ-98', w: ['sv98', 'pya'], gren: 1, kits: 3 }, vss: { n: 'ВСС «Винторез»', w: ['vss', 'svd', 'pya'], gren: 1, kits: 3 }, ksvk: { n: 'КСВК 12,7 мм', w: ['ksvk', 'pya'], gren: 1, kits: 3 } },
     setup() {
       const O = B.op; duelGeos(); B.wm = { name: 'Наш рубеж', h: [0, -1165], r: [0, -1500] }; O.yaw = 0; O.heat = 0; O.eshots = 0; O.baits = 0; O.baitT = 0; O.baitC = 0;
-      const X = [-46, -22, 24, 47], cls = ['rifle', 'sniper', 'medic', 'rifle'], list = X.map((x, i) => { const s = opCell(x, -1170 + (i % 2) * 4, 0, 'h', 0.95), u = makeUnit('h', cls[i], s.pos, 0); opPut(u, s); u.crouch = u.crouchT = 1; return u; });
-      O.spot = list[1]; opSquad(list, 'Рубеж'); for (const x of [-10, 12, 36, -34]) opCell(x, -1173, 0, 'h', 0.95);
-      const me = opCell(1, -1172, 0, 'h', 0.7); me.used = PL; O.me = me.pos; addCrate(3.5, -1168, 0.3, true);
+      const X = [-46, -22, 24, 47], cls = ['rifle', 'sniper', 'medic', 'rifle'], list = X.map((x, i) => { const s = opCell(x, -1170 + (i % 2) * 4, 0), u = makeUnit('h', cls[i], s.pos, 0); opPut(u, s); u.crouch = u.crouchT = 1; return u; });
+      O.spot = list[1]; opSquad(list, 'Рубеж'); for (const x of [-10, 12, 36, -34]) opCell(x, -1173, 0);
+      const me = opCell(1, -1172, 0, { len: 7 }); me.used = PL; O.me = me.pos; addCrate(3.5, -1168, 0.3, true);
       O.hides = duelHides(O, 8 + 2 * O.diff); const g = { id: 'sn', team: 'r', name: 'Снайперы', members: [], static: true, order: 'hold' };
       O.foes = []; for (let i = 0; i <= O.diff; i++) { const fr = O.hides.filter((h) => !h.used), h = fr[Math.floor(Math.random() * fr.length)]; if (!h) break; const u = makeUnit('r', 'sniper', h.pos, h.yaw); h.used = u; u.sn = { h, st: 'wait', t: 16 + i * 9 + rnd(0, 5), shots: 0 }; u.kits = 0; u.gren = 0; u.smokes = 0; u.vet = true; u.hp = 30; u.squad = g; g.members.push(u); O.foes.push(u); }
       squads.push(g); O.baitM = opMesh(helmGeo, lamV, 0, 0, 0); O.baitM.visible = false;
@@ -8340,7 +8397,7 @@ HOOK.update = function (dt, sdt) {
     updateChutes(sdt);
     updateGrenades(sdt);
     minesTick(sdt);
-    updateFires(sdt);
+    updateFires(sdt); pitSettle(sdt);
     updateDrag(sdt);
     woundsTick(sdt);
     if ((B.carT = (B.carT || 0) - sdt) <= 0) { B.carT = 1; carryTick(); finishTick(); }
