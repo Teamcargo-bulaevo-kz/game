@@ -1808,8 +1808,8 @@ function buildIron(look) {
     cyl(0.009, 0.009, L - 0.44, MD, 0, BY, -(0.43 + L - 0.04) / 2); cyl(0.0125, 0.0125, 0.06, MD, 0, BY, -L + 0.03); for (const a of [0, 1]) box(0.0255, 0.004, 0.034, 0x070707, 0, BY + (a ? 0.004 : -0.004), -L + 0.024);
     const mg = ext([[0.035, -0.1], [0.115, -0.1], [0.11, -0.16], [0.09, -0.232], [0.02, -0.215], [0.034, -0.155]], 0.028, 0x5a5a48), mb = box(0.0295, 0.012, 0.074, 0x34352f, 0, -0.226, 0.056); mb.rotation.x = -0.24; g.userData.mag = grp(0, -0.1, 0.07, [mg, mb]);
     const ch = box(0.034, 0.012, 0.016, MD, -0.034, -0.05, -0.3); g.userData.bolt = grp(-0.034, -0.05, -0.3, [ch]);
-    const q = [box(0.022, 0.014, 0.024, MD, 0, -0.02, -0.02), box(0.02, 0.014, 0.022, MD, 0, -0.022, -0.355), box(0.004, 0.026, 0.01, MD, -0.01, -0.008, -0.355), box(0.004, 0.026, 0.01, MD, 0.01, -0.008, -0.355), box(0.003, 0.016, 0.004, 0x0b0b0b, 0, -0.009, -0.355)];
-    const ring = new THREE.Mesh(vmTag(new THREE.TorusGeometry(0.0075, 0.0026, 6, 20), MD), vmMat(MD)); ring.position.set(0, -0.004, -0.02); g.add(ring); q.push(ring); g.userData.buis = grp(0, -0.02, -0.18, q);
+    const q = [box(0.022, 0.014, 0.024, MD, 0, -0.02, -0.12), box(0.02, 0.014, 0.022, MD, 0, -0.022, -0.355), box(0.004, 0.026, 0.01, MD, -0.01, -0.008, -0.355), box(0.004, 0.026, 0.01, MD, 0.01, -0.008, -0.355), box(0.003, 0.016, 0.004, 0x0b0b0b, 0, -0.009, -0.355)];
+    const ring = new THREE.Mesh(vmTag(new THREE.TorusGeometry(0.0075, 0.0026, 6, 20), MD), vmMat(MD)); ring.position.set(0, -0.004, -0.12); g.add(ring); q.push(ring); g.userData.buis = grp(0, -0.02, -0.18, q);
     g.userData.muzzle = new V3(0, BY, -L - 0.008); g.userData.sight = { y: -0.0035, rail: new V3(0, -0.025, -0.14) };
   } else if (look === 'bot_rifle' || look === 'bot_mg' || look === 'bot_rk') {
     const AR = 0x5f656c, DK = 0x2c3036, JT = 0x1b1e22, mg = look === 'bot_mg', rk = look === 'bot_rk';
