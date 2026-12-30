@@ -530,3 +530,16 @@ body.heli:not(.hpilot) #bSeat{left:calc(88vw - 20px)!important;top:calc(30vh - 2
 @media (max-width:800px){body.heli:not(.hpilot) #vehHud{bottom:calc(68px + var(--sb))!important}}
 
 .opbar{display:inline-flex;gap:2px;vertical-align:-1px;margin-left:4px}.opbar i{width:9px;height:9px;border:1px solid currentColor;opacity:.45;border-radius:1px}.opbar i.on{background:currentColor;opacity:1}
+
+/* колесо прицелов */
+#optWheel{position:fixed;border-radius:50%;background:radial-gradient(circle,rgba(10,14,8,.82) 0,rgba(10,14,8,.62) 55%,rgba(10,14,8,.28) 68%,rgba(10,14,8,0) 74%);z-index:13;touch-action:none}
+#optWheel[hidden]{display:none}
+#optWheel .rb{position:absolute;width:56px;height:56px;opacity:1;transform:translate(-50%,-50%);background:rgba(24,30,20,.86)}
+#optWheel .rb span{font-size:8px;white-space:nowrap}
+#optWheel .rb.on{border-color:var(--amber);background:rgba(242,169,59,.28)}
+#optWheel .rb.hot{border-color:#fff;background:rgba(242,169,59,.5)}
+#optWheel .rb.osup{border-style:dashed}
+#optWheel .owc{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:86px;text-align:center;font:600 10px/1.25 var(--f-disp);color:rgba(236,242,224,.8);pointer-events:none}
+#optWheel .owc b{display:block;color:var(--amber);font-size:11px}
+#bOptic.sup{border-style:dashed;border-color:rgba(242,169,59,.7)}
+#mArW{margin-bottom:10px}

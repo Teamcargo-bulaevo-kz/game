@@ -4707,7 +4707,7 @@ function buildAdv(cfg) {
 }
 function advLoadout(role) {
   const M = B.match, R = ADV_ROLES[role] || ADV_ROLES.rifle; M.role = ADV_ROLES[role] ? role : 'rifle'; M.pRec.cls = M.role;
-  const ids = R.w[B.side].slice();
+  const ids = R.w[B.side].map(SS.arMain);
   const cw = M.cfg.weapon && WIDX(M.cfg.weapon) >= 0 ? RIFLES[WIDX(M.cfg.weapon)] : null;
   if (cw && !cw.mounted && cw.org !== 'BOT') {
     if (M.role === 'rifle' && cw.type === 'auto' && cw.id !== 'pkm') ids[0] = cw.id;
@@ -7480,7 +7480,7 @@ const opPut = (u, s) => { s.used = u; u.spot = s; u.slot = s; u.home = s; u.pos.
 function opSquad(list, name) { const g = { id: 'trio', team: 'h', name, members: list, order: 'hold', player: true, orderT: 0 }; list.forEach((u) => { u.squad = g; }); squads.push(g); PL.squad = g; return g; }
 function opStart() {
   const O = B.op, R = O.R;
-  B.loadout = R.w.map((id) => WIDX(id)).filter((i) => i >= 0);
+  B.loadout = R.w.map((id) => WIDX(SS.arMain(id))).filter((i) => i >= 0);
   RIFLES.forEach((r) => { TUR[r.id].mags = magDefault(r); TUR[r.id].ammo = r.mag; TUR[r.id].reserve = r.type === 'rocket' ? (r.atgm ? 4 : r.gl ? 8 : R.rockets) : null; });
   SS.selectRifle(B.loadout[0]); PL.kit = R.kits; PL.gren = R.gren; updateMedBtn(); updateGrenBtn(); $('bGren').hidden = !(PL.gren > 0); $('bArt').hidden = true; $('bSquad').hidden = false;
   B.alarm = true; O.mine = units.filter((u) => u.team === 'h'); O.n0 = O.mine.length + 1; O.r0 = units.filter((u) => u.team === 'r').length;
@@ -7523,11 +7523,11 @@ function opVolley(O, k) {
   }
   rp.forEach((u, i) => { const v = ord[i % Math.max(1, ord.length)], e = v && (v.crew.drive || v.crew.gun); if (e) { u.target = e; u.yaw = faceYaw(v.pos.x - u.pos.x, v.pos.z - u.pos.z); } });
 }
-function opLoud(pos) {
+function opLoud(pos, R) {
   const O = B.op; if (!O || !O.quiet || O.loudT) return;
-  if (O.id === 'ambush' || units.some((u) => u.team !== B.side && u.alive && u.pos.distanceTo(pos) < 330)) { O.loudT = B.t + (O.id === 'ambush' ? 0.25 : 0.8); O.loudW = O.id === 'ambush' ? 'shot' : 'Стрельбу услышали'; }
+  if (O.id === 'ambush' || units.some((u) => u.team !== B.side && u.alive && u.pos.distanceTo(pos) < (R || 330))) { O.loudT = B.t + (O.id === 'ambush' ? 0.25 : 0.8); O.loudW = O.id === 'ambush' ? 'shot' : 'Стрельбу услышали'; }
 }
-function opShot(silent) { B.op.fired = true; if (B.op.def.shot) B.op.def.shot(B.op, silent); opFreeFire(7); if (!silent) opLoud(PL.pos); }
+function opShot(silent) { B.op.fired = true; if (B.op.def.shot) B.op.def.shot(B.op, silent); opFreeFire(7); if (!silent) opLoud(PL.pos); else if (B.op.id !== 'ambush' && !SS.curRifle().silent) opLoud(PL.pos, SS.curRifle().id === 'pya' ? 45 : 90); }   // с глушителем выстрел слышен метров на девяносто, у «Вала» и «Винтореза» — почти нет
 function opAlarm(why) {
   const O = B.op; if (!O || !O.quiet) return;
   O.quiet = false; O.hush = false; O.reHush = 0; O.alarmT = B.t; O.why = why;
@@ -8248,11 +8248,11 @@ function startBattle() {
   B.autoEnter = !B.op && S.role === 'driver' && !PL.robot ? (VEH.find((v) => v.team === PL.team && v.kind === 'bmp') || VEH.find((v) => v.team === PL.team && v.kind === 'btr')) || null : null;
   // снаряжение по роли
   B.loadout = [];
-  let ids = R.w.slice();
+  let ids = R.w.map(SS.arMain);
   const cur = RIFLES[S.rifle];
   if (!PL.robot && !B.op && cur && cur.org !== 'BOT' && !cur.mounted) {
     if (S.role === 'sniper' && cur.type === 'sniper') ids = [cur.id].concat(ids.filter((i) => i !== cur.id));
-    if (S.role === 'rifle' && cur.type === 'auto' && cur.id !== 'pkm' && cur.id !== 'rpk') ids[0] = cur.id;
+    if (S.role === 'rifle' && !S.ar && cur.type === 'auto' && cur.id !== 'pkm' && cur.id !== 'rpk') ids[0] = cur.id;
   }
   ids.forEach((id) => { const i = WIDX(id); if (i >= 0 && B.loadout.indexOf(i) < 0) B.loadout.push(i); });
   if (!B.loadout.length) B.loadout.push(WIDX(PL.robot ? 'rr' : 'ak'));
