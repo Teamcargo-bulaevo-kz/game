@@ -553,3 +553,9 @@ body.heli:not(.hpilot) #bSeat{left:calc(88vw - 20px)!important;top:calc(30vh - 2
 #obj{background:rgba(10,14,8,.5);text-shadow:0 1px 2px rgba(0,0,0,.9)}
 .runbox button{margin:6px 6px 0 0}.runbox .rowbtns{justify-content:center}
 #oCont[hidden]{display:none}
+
+#bView{display:none!important}
+body.heli #bView{display:flex!important;position:fixed;width:40px!important;height:40px!important;left:auto!important;bottom:auto!important;right:calc(70px + var(--sr,0px))!important;top:calc(34vh - 20px)!important;z-index:35}
+body.heli:not(.hpilot) #bView{right:auto!important;left:calc(80.5vw - 20px)!important;top:calc(30vh - 20px)!important}
+body.pit.hpilot #vehHud{background:none!important;opacity:.9}
+body.pit.hpilot #vehHud #vehName,body.pit.hpilot #vehHud #vehInfo{display:none!important}

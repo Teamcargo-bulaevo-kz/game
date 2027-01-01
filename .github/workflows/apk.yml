@@ -28,6 +28,7 @@ jobs:
           node --check js/game.js
           node --check js/campaign.js
           node --check js/battle.js
+          node --check js/cockpit.js
           node --check js/hud.js
 
       - name: Копируем игру в assets

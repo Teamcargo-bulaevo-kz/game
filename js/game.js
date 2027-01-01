@@ -2505,8 +2505,23 @@ let cycleT = 0, reloadT = 0, simT = 0;
 const STATS = { shots: 0, hits: 0, points: 0 };
 const input = { mx: 0, my: 0, keys: {} };
 
+// Подкат: «СИДЯ» на бегу — рывок по земле 0,75 с, стрелять можно, в конце остаётесь на колене
+function slideGo() {
+  if (!(P.sprint || P.gunRun) || P.stance || P.vault || P.slide || P.jy > 0.01 || P.vy > 0 || HOOK.dead || HOOK.chute || simT < (P.slideC || 0)) return false;
+  P.slide = { t: 0, T: 0.75, yaw: P.yaw, v: P.robot ? 9.5 : 8.6 }; P.slideC = simT + 1.6; P.stance = 1;
+  $('bCrouch').classList.add('on'); $('bProne').classList.remove('on'); sfx('rustle', 0.9); sfx('rustle', 0.6, 0.15);
+  const f = new V3(P.x, terrainH(P.x, P.z) + 0.1, P.z); for (let i = 0; i < 3; i++) fxPuff(f, 0xa89a7c, 0.3, 1.3, 0.9, new V3((Math.random() - 0.5) * 2, 0.5, (Math.random() - 0.5) * 2), 0.35);
+  return true;
+}
+function slideTick(dt) {
+  const S0 = P.slide; if (!S0) return null;
+  S0.t += dt; if (S0.t >= S0.T || P.stance !== 1 || P.vault || HOOK.dead) { P.slide = null; return null; }
+  const k = S0.t / S0.T, a = S0.yaw - P.yaw;   // скользим туда, куда бежали; взгляд свободен
+  return { mx: -Math.sin(a), my: Math.cos(a), sp: lerp(S0.v, 2.2, k * k) };
+}
 function setStance(s) {
   if (HOOK.inVeh && HOOK.inVeh()) return;
+  if (s === 1 && slideGo()) return;
   P.stance = P.stance === s ? 0 : s;
   $('bCrouch').classList.toggle('on', P.stance === 1);
   $('bProne').classList.toggle('on', P.stance === 2);
@@ -2709,7 +2724,9 @@ function fire() {
   if (reloadT > 0 || VM.act || VM.draw > 0.35) return;
   if (st.ammo <= 0) { if (rf.type !== 'auto' || !fireHeld || cycleT <= 0) { if (rf.type !== 'rocket') sfx('dry', 0.6); reload(); } return; }
   if (cycleT > 0) { if (rf.type === 'sniper' && !rf.semi) sndClick(); return; }
-  if (P.sprint) return;
+  // огонь на бегу: оружие вскидывается за ~0,1 с, бежим чуть медленнее, разброс больше
+  if (P.sprint || VM.spr > 0.4) { if (!P.vault) { P.gunT = 0.9; if (rf.type !== 'auto' || rf.semiOnly || st.one || rf.burst) P.fireQ = 0.45; } return; }
+  if (P.gunRun) P.gunT = 0.9;
   if (rf.burst && !st.one) { if (!fireHeld) BURST.n = 0; if (BURST.n >= rf.burst) return; BURST.n++; }
   st.ammo--; cycleT = rf.type === 'auto' ? 60 / rf.rpm : rf.type === 'rocket' ? 0.6 : rf.cycle;
   const hush = quiet(rf); if (HOOK.fired) HOOK.fired(hush);
@@ -2717,7 +2734,7 @@ function fire() {
   const q = camera.quaternion;
   const dir = new V3(0, 0, -1).applyQuaternion(q), up = new V3(0, 1, 0).applyQuaternion(q), right = new V3(1, 0, 0).applyQuaternion(q);
   const origin = camera.position.clone().addScaledVector(up, -rf.sh).addScaledVector(dir, 0.5);
-  const hipK = AIM.mode === 'hip' && !rf.veh ? (rf.type === 'sniper' ? 3 : 1.6) * (LASER.on ? 0.65 : 1) : 1;
+  const hipK = AIM.mode === 'hip' && !rf.veh ? (rf.type === 'sniper' ? 3 : 1.6) * (LASER.on ? 0.65 : 1) * (P.gunRun ? 1.9 : P.slide ? 1.4 : 1) : 1;
   const disp = rf.disp * hipK * (rf.type === 'auto' && P.stance === 2 ? 0.6 : 1) * 0.001 * (HOOK.dispMul || 1);
   if (S.vibro && navigator.vibrate) { try { navigator.vibrate(rf.type === 'auto' ? 7 : 18); } catch (e) { /* ignore */ } }
   const d = dir.clone();
@@ -3094,6 +3111,7 @@ for (const [id, v] of [['bDrUp', 1], ['bDrDn', -1]]) { const e = $(id); if (!e) 
 tapButton($('bDrone'), () => { if (HOOK.droneBtn) HOOK.droneBtn('rec'); });
 tapButton($('bFpv'), () => { if (HOOK.droneBtn) HOOK.droneBtn('fpv'); });
 tapButton($('bTroops'), () => { if (HOOK.vehTroops) HOOK.vehTroops(); });
+tapButton($('bView'), () => { if (HOOK.viewBtn) HOOK.viewBtn(); });
 tapButton($('bTow'), () => { if (HOOK.towBtn) HOOK.towBtn(); });
 tapButton($('bFob'), () => { if (HOOK.buildFob) HOOK.buildFob(); });
 (function () { const el = $('bLook'); if (!el) return; el.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); freeLook(true); });
@@ -3182,6 +3200,7 @@ window.addEventListener('keydown', (e) => {
     if (k === 'Space' || k === 'KeyC') { e.preventDefault(); return; }
     if (k === 'Enter') { e.preventDefault(); if (!e.repeat) { fireHeld = true; fire(); } return; }
     if (k === 'KeyT' && e.repeat) return;
+    if (k === 'KeyV') { if (!e.repeat && HOOK.viewBtn) HOOK.viewBtn(); return; }
   }
   if (k === 'Space') { e.preventDefault(); if (!e.repeat) { fireHeld = true; fire(); } }
   else if (k === 'KeyQ') setAim('scope');
@@ -3228,10 +3247,13 @@ function updatePlayer(dt) {
   const l = Math.hypot(mx, my); if (l > 1) { mx /= l; my /= l; }
   const st = stOf();
   if (HOOK.dead) { mx = 0; my = 0; }
-  if (HOOK.vehInput && HOOK.vehInput(mx, my, dt, K)) { P.moving = lerp(P.moving, 0, Math.min(1, dt * 6)); P.sprint = false; if (P.vault) { P.vault = null; P.jy = 0; } return; }   // за рулём: джойстик — газ и руль
+  if (HOOK.vehInput && HOOK.vehInput(mx, my, dt, K)) { P.moving = lerp(P.moving, 0, Math.min(1, dt * 6)); P.sprint = P.gunRun = false; P.slide = null; P.fireQ = 0; if (P.vault) { P.vault = null; P.jy = 0; } return; }   // за рулём: джойстик — газ и руль
   const wantRun = (K.ShiftLeft || K.ShiftRight || P.runLock || (IS_TOUCH && input.my > 0.95)) && my > 0.5 && AIM.mode === 'hip' && P.stance === 0 && !((HOOK.limp || 0) >= 2);   // тяжело ранена нога — не бежать
-  P.sprint = wantRun && Math.hypot(mx, my) > 0.3;
-  const sp = (P.sprint ? (P.robot ? 9.5 : 7.4) : st.speed * (AIM.mode === 'hip' ? 1 : 0.45)) * (HOOK.speedMul || 1) * (1 - 0.17 * (HOOK.limp || 0));
+  // «бег с огнём»: пока жмёте «ОГОНЬ» (и чуть после) — оружие у плеча, скорость между шагом и бегом
+  P.gunT = Math.max(0, (P.gunT || 0) - dt); if (fireHeld && P.gunT > 0) P.gunT = Math.max(P.gunT, 0.5);
+  const run0 = wantRun && Math.hypot(mx, my) > 0.3; P.gunRun = run0 && P.gunT > 0 && !P.vault; P.sprint = run0 && !P.gunRun;
+  const sl = slideTick(dt, mx); if (sl) { mx = sl.mx; my = sl.my; P.sprint = false; P.gunRun = false; }
+  const sp = (sl ? sl.sp : P.sprint ? (P.robot ? 9.5 : 7.4) : P.gunRun ? (P.robot ? 7.4 : 5.5) : st.speed * (AIM.mode === 'hip' ? 1 : curRifle().type === 'sniper' ? 0.45 : 0.62)) * (HOOK.speedMul || 1) * (1 - 0.17 * (HOOK.limp || 0));
   const sy = Math.sin(P.yaw), cy = Math.cos(P.yaw), vlt = vaultTick(dt, P.sprint);
   if (vlt) P.sprint = true;   // оружие опущено, пока руки заняты
   else {
@@ -3249,10 +3271,10 @@ function updatePlayer(dt) {
   P.eye = lerp(P.eye, st.eye, Math.min(1, dt * (st.eye < P.eye ? 16 : 9)));
   const pb = P.bob; P.bob += dt * Math.PI * (sp > 0.1 ? 1.05 + 0.235 * sp : 0) * P.moving;   // частота шага как у человека: шаг ~1,9, бег ~2,8 в секунду
   if (AC && S.sound && P.moving > 0.3 && P.jy <= 0 && Math.floor(pb / Math.PI) !== Math.floor(P.bob / Math.PI)) {
-    const t = AC.currentTime, k = P.sprint ? 1.4 : P.stance ? 0.5 : 1;
+    const t = AC.currentTime, k = P.slide ? 0 : P.sprint ? 1.4 : P.gunRun ? 1.25 : P.stance ? 0.5 : 1;
     if (P.robot) { noiseHit(t, 0.09, 'lowpass', 260, 0.35 * k); tone(t + 0.01, 1900 + Math.random() * 400, 0.05, 0.05 * k, 'triangle'); tone(t, 900, 0.06, 0.04 * k, 'square', 600); }
     else if (P.stance === 2) sfx('rustle', 0.35);
-    else stepSnd(P.sprint ? 1 : P.stance ? -1 : 0);
+    else if (!P.slide) stepSnd(P.sprint || P.gunRun ? 1 : P.stance ? -1 : 0);
   }
 }
 // упор оружия (Squad/Arma): лёжа, на сошках, на укрытии/бруствере — меньше качание и отдача
@@ -3272,7 +3294,7 @@ function updateRest(dt) {
   REST.k += (tk - REST.k) * Math.min(1, dt * 6);
   REST.bip += ((REST.kind === 'bipod' ? 1 : 0) - REST.bip) * Math.min(1, dt * 5);
   // усталость: после бега руки ходят ходуном, слышно тяжёлое дыхание
-  P.fat = clamp((P.fat || 0) + (P.sprint ? dt / 14 : -dt / (P.stance === 2 ? 9 : 16)), 0, 1);
+  P.fat = clamp((P.fat || 0) + (P.sprint ? dt / 14 : P.gunRun ? dt / 20 : -dt / (P.stance === 2 ? 9 : 16)), 0, 1);
   if (P.fat > 0.35 && !HOOK.dead) { REST.br = (REST.br || 0) - dt; if (REST.br <= 0) { REST.br = 1.5 - P.fat * 0.75; sfx('breath', 0.18 + P.fat * 0.3); } }
 }
 function updateSway(dt) {
@@ -3455,7 +3477,7 @@ function sfx(name, gain, delay) {
 }
 function applyCamera(dt) {
   const gy = terrainH(P.x, P.z);
-  const run = P.sprint ? 2.2 : 1;
+  const run = P.sprint ? 2.2 : P.gunRun ? 1.5 : P.slide ? 0.2 : 1;
   const bob = AIM.mode === 'hip' ? Math.sin(P.bob * 2) * 0.035 * P.moving * run : 0;
   const sc = curScope(), rf = curRifle();
   const ironT = AIM.mode === 'scope' && sc.iron ? 1 : 0;
@@ -3470,7 +3492,7 @@ function applyCamera(dt) {
   if (!FL.on) { FL.y *= Math.exp(-dt * 9); FL.p *= Math.exp(-dt * 9); }
   camera.rotation.y = P.yaw + FL.y - SW.x * 0.001 + shx;
   camera.rotation.x = P.pitch + FL.p + SW.y * 0.001 + REC.k + shy;
-  camera.rotation.z = (HOOK.camRoll || 0) - P.leanV * 0.17;
+  camera.rotation.z = (HOOK.camRoll || 0) - P.leanV * 0.17 + (P.slide ? 0.06 * Math.sin(Math.PI * Math.min(1, P.slide.t / P.slide.T)) : 0);
   PUNCH *= Math.exp(-dt * 10);
   let fov = fovFor(AIM.mode) * (1 + PUNCH * 0.012);
   if (sc.iron && (AIM.mode === 'scope' || AIM.blend > 0.01)) fov = lerp(S.fov || 65, sc.fov, AIM.blend);
@@ -3478,7 +3500,7 @@ function applyCamera(dt) {
   // ===== оружие в руках: позиция, инерция, ходьба, бег, стойки, перезарядка, затвор, смена оружия, действия =====
   const hip = rf.type === 'rocket' && !rf.gl ? HIP_R : rf.type === 'sniper' ? HIP_S : rf.look === 'pya' ? HIP_P : rf.look === 'ags' ? HIP_A : HIP_I;
   const k = AIM.blend, U = (rifleHolder.children[0] || {}).userData || {}, vr = (rf.type === 'auto' && !rf.mounted ? 1 : 0.35) * (1 - k);
-  VM.spr += ((P.sprint ? 1 : 0) - VM.spr) * Math.min(1, dt * 7);
+  VM.spr += ((P.sprint ? 1 : 0) - VM.spr) * Math.min(1, dt * (P.sprint ? 7 : 11));
   const prone = P.stance === 2, crawl = prone ? P.moving : 0;
   const mv = P.moving * (1 - k) * (run > 1 ? 1.6 : 1) * (prone ? 0 : 1);
   if (P.stance !== VM.st0) { VM.stT = 1; VM.stD = P.stance > VM.st0 ? 1 : -1; VM.st0 = P.stance; sfx('rustle', 0.5); }
@@ -3623,7 +3645,7 @@ function updateHUD(dt) {
   $('stamina').firstChild.style.background = BR.gasp > 0 ? '#ff7a5c' : '#cfe3a8';
   const st = [stOf().name];
   if (reloadT > 0) st.push('перезарядка'); else if (cycleT > 0 && !curRifle().semi) st.push('затвор');
-  if (P.sprint) st.push('бег');
+  if (P.sprint) st.push('бег'); else if (P.gunRun) st.push('бег, огонь'); else if (P.slide) st.push('подкат');
   if (BR.hold && BR.gasp <= 0 && AIM.mode === 'scope') st.push('дыхание задержано');
   if (BR.gasp > 0) st.push('отдышка');
   if (REST.kind) st.push(REST.kind === 'bipod' ? 'на сошках' : REST.kind === 'rest' ? 'упор' : 'упор лёжа');
@@ -4195,6 +4217,7 @@ function loop(now) {
   sndBudget = Math.max(0, sndBudget - dt * 14);
   if (started && $('menu').hidden) updatePlayer(dt);
   { const rb = curRifle(); if (rb.burst && !curTur().one && !fireHeld) { if (BURST.n > 0 && BURST.n < rb.burst && curTur().ammo > 0 && !HOOK.dead && $('menu').hidden) { const n = BURST.n; if (cycleT <= 0) { fireHeld = true; fire(); fireHeld = false; if (BURST.n === n) BURST.n = 0; } } else BURST.n = 0; } }
+  if (P.fireQ > 0) { P.fireQ -= dt; if (!P.sprint && VM.spr <= 0.4) { P.fireQ = 0; if (started && $('menu').hidden) fire(); } }
   if (fireHeld && curRifle().type === 'auto' && !curRifle().semiOnly && !curTur().one && started && $('menu').hidden) fire();
   if (HM.t > 0) HM.t -= dt;
   if (DN.on && started) dnTick(sdt);
@@ -4254,7 +4277,7 @@ function renderScene(cam) {
   }
   if (POST.on) { renderer.setRenderTarget(null); renderer.render(POST.scene, POST.cam); }
 }
-window.SS = { opsOff, PAD, held: () => fireHeld,
+window.SS = { opsOff, save, PAD, held: () => fireHeld,
   THREE, V3, scene, camera, terrainH, terrainG, PITS, pitAt, pitSeg, pitAdd, pitClear, pitExit, S, P, AIM, STANCE, HOOK, SHAKE, HM, LRF, COND, RIFLES, TUR, STATS, UNIT, BR,
   clamp, lerp, smooth, gauss, vnoise, windAt, stdElev, zeroAngle, mvNow, spawnBullet, killBullet, spawnPuff, spawnSpark, fxPuff, fxGlow,
   say,
