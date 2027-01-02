@@ -73,7 +73,8 @@ function panel(P, u) {
     const rg = mesh(new THREE.RingGeometry(a.r * k * 0.98, a.r * k * 1.1, 28), new THREE.MeshBasicMaterial({ color: 0x3b4144, fog: false })); rg.position.set(p[0], p[1], 0.005); g.add(rg);
     const am = mesh(weldFlat([[-0.62, -0.03, -0.2, 0.03], [0.2, -0.03, 0.62, 0.03], [-0.04, -0.04, 0.04, 0.04]], a.r * k), new THREE.MeshBasicMaterial({ color: 0xffb02e, fog: false })); am.position.set(p[0], p[1], 0.006); g.add(am);
   }
-  const scr = (r, id) => { const q = cvs(160, 160), t = tex(q), m = new THREE.MeshBasicMaterial({ map: t, fog: false }), p = at(r[0] + r[2] / 2, r[1] + r[2] / 2), o = mesh(new THREE.PlaneGeometry(r[2] * k, r[2] * k), m); o.position.set(p[0], p[1], 0.004); g.add(o);
+  const scr = (r, id) => { const q = cvs(160, 160); q.getContext('2d', { willReadFrequently: true });   // холст в обычной памяти: иначе каждая загрузка в текстуру останавливает видеочип
+    const t = tex(q); t.generateMipmaps = false; t.minFilter = THREE.LinearFilter; const m = new THREE.MeshBasicMaterial({ map: t, fog: false }), p = at(r[0] + r[2] / 2, r[1] + r[2] / 2), o = mesh(new THREE.PlaneGeometry(r[2] * k, r[2] * k), m); o.position.set(p[0], p[1], 0.004); g.add(o);
     const f = mesh(new THREE.PlaneGeometry(r[2] * k * 1.1, r[2] * k * 1.1), new THREE.MeshBasicMaterial({ color: 0x0b0c0d, fog: false })); f.position.set(p[0], p[1], 0.002); g.add(f); u[id] = { c: q, x: q.getContext('2d'), t, m, key: '', T: 0 }; };
   if (P.map) scr(P.map, 'map'); if (P.info) scr(P.info, 'info');
   return g;
@@ -163,15 +164,16 @@ function tick(u, s, dt) {
   const L = s.night ? 0.42 : 1; if (u.lit !== L) { u.lit = L; const q = s.night ? [L * 1.15, L * 0.72, L * 0.55] : [1, 1, 1]; u.face.color.setRGB(...q); ndM.color.setRGB(0.95 * q[0], 0.94 * q[1], 0.88 * q[2]); if (u.adiM) u.adiM.color.setRGB(...q); if (u.map) u.map.m.color.setScalar(s.night ? 0.55 : 1); glM.opacity = s.night ? 0.012 : 0.055; rfM.opacity = s.night ? 0.03 : 0.1; }
   u.sx.target = s.str; u.sy.target = s.thr; u.sc.target = s.vz || 0; u.sx.tick(dt); u.sy.tick(dt); u.sc.tick(dt);
   if (u.seat === 'gun') u.stick.rotation.set(-s.gp * 0.35, clamp(s.gy * 0.3, -0.35, 0.35), 0); else { u.stick.rotation.set(-u.sy.pos * 0.17, 0, -u.sx.pos * 0.17); u.coll.rotation.x = u.sc.pos * 0.16; u.fan.rotation.z += dt * 24; }
-  if (u.map && (u.map.T -= dt) <= 0 && s.mm) { u.map.T = 0.4; const x = u.map.x; x.fillStyle = '#0a130d'; x.fillRect(0, 0, 160, 160); try { x.drawImage(s.mm, 0, 0, 160, 160); } catch (e) { /* карта ещё не готова */ } u.map.t.needsUpdate = true; }
+  if (u.map && (u.map.T -= dt) <= 0 && s.mm) { u.map.T = 0.7; const x = u.map.x; x.fillStyle = '#0a130d'; x.fillRect(0, 0, 160, 160); try { x.drawImage(s.mm, 0, 0, 160, 160); } catch (e) { /* карта ещё не готова */ } u.map.t.needsUpdate = true; }
   const I = u.info, bl = (performance.now() / 300 | 0) & 1;
   if (I) {
-    const low = !s.land && s.alt < 12 && s.vy < -1, rows = u.seat === 'gun' ? [['12,7 мм', s.am]] : [['НАР', s.nar], ['23 мм', s.upk]];
+    const low = !s.land && s.alt < 12 && s.vy < -1, rows = u.seat === 'gun' ? [['12,7 мм', s.am]] : [['30 мм', s.g30], ['23 мм', s.upk], ['НАР', s.nar]];
     const lamps = [['ПОЖАР', s.fire, 1], ['ДВИГ.', s.eng < 0.5, 1], ['ХВОСТ', s.whl < 0.35, 1], ['ЗЕМЛЯ', low, 0], u.seat === 'gun' ? ['ЛЁТЧИК', s.mate, 2] : ['СТРЕЛОК', s.mate, 2], ['ВЗЛЁТ', s.rot >= 0.85 && s.land, 2]];
     const key = rows.map((r) => r[1]).join() + lamps.map((l) => (l[1] ? (l[2] === 1 ? 1 + bl : 1) : 0)).join('');
-    if (key !== I.key) {
+    if (key !== I.key && performance.now() > (I.at || 0)) {   // при стрельбе счётчик меняется на каждом выстреле: не чаще 3 раз в секунду
+      I.at = performance.now() + 330;
       I.key = key; const x = I.x; x.fillStyle = '#0b100d'; x.fillRect(0, 0, 160, 160); x.textBaseline = 'middle';
-      rows.forEach((r, i) => { const y = rows.length > 1 ? 18 + i * 30 : 32; x.font = '600 16px sans-serif'; x.textAlign = 'left'; x.fillStyle = '#9db8a4'; x.fillText(r[0], 8, y); x.font = '700 24px monospace'; x.textAlign = 'right'; x.fillStyle = r[1] > 0 ? '#8dffa0' : '#ff6b52'; x.fillText(r[1], 152, y + 1); });
+      rows.forEach((r, i) => { const y = rows.length > 1 ? 13 + i * 22 : 32; x.font = '600 15px sans-serif'; x.textAlign = 'left'; x.fillStyle = '#9db8a4'; x.fillText(r[0], 8, y); x.font = '700 ' + (rows.length > 1 ? 21 : 24) + 'px monospace'; x.textAlign = 'right'; x.fillStyle = r[1] > 0 ? '#8dffa0' : '#ff6b52'; x.fillText(r[1], 152, y + 1); });
       lamps.forEach((l, i) => { const a = 6 + (i % 2) * 76, b = 68 + (i >> 1) * 30, on = l[1] && (l[2] !== 1 || bl); x.fillStyle = on ? (l[2] === 1 ? '#e2402c' : l[2] === 2 ? '#3fae5a' : '#e0a52c') : '#1c2320'; x.fillRect(a, b, 72, 26); x.font = '700 13px sans-serif'; x.textAlign = 'center'; x.fillStyle = on ? '#fff' : '#56625b'; x.fillText(l[0], a + 36, b + 14); });
       I.t.needsUpdate = true;
     }

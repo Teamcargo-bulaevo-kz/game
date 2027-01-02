@@ -559,3 +559,5 @@ body.heli #bView{display:flex!important;position:fixed;width:40px!important;heig
 body.heli:not(.hpilot) #bView{right:auto!important;left:calc(80.5vw - 20px)!important;top:calc(30vh - 20px)!important}
 body.pit.hpilot #vehHud{background:none!important;opacity:.9}
 body.pit.hpilot #vehHud #vehName,body.pit.hpilot #vehHud #vehInfo{display:none!important}
+#bHGun{display:none!important}
+body.heli.hpilot #bHGun{display:flex!important;position:fixed;width:46px!important;height:46px!important;left:calc(75.2vw - 23px)!important;top:calc(72.5vh - 23px)!important;right:auto!important;bottom:auto!important;z-index:35;background:rgba(80,50,20,.5)}

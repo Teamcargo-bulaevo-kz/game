@@ -3110,6 +3110,8 @@ for (const [id, v] of [['bDrUp', 1], ['bDrDn', -1]]) { const e = $(id); if (!e) 
   e.addEventListener('pointerdown', on); e.addEventListener('pointerup', off); e.addEventListener('pointercancel', off); e.addEventListener('pointerleave', off); }
 tapButton($('bDrone'), () => { if (HOOK.droneBtn) HOOK.droneBtn('rec'); });
 tapButton($('bFpv'), () => { if (HOOK.droneBtn) HOOK.droneBtn('fpv'); });
+tapButton($('bFpvH'), () => { if (HOOK.droneBtn) HOOK.droneBtn('fpvh'); });
+tapButton($('bHGun'), () => { if (HOOK.heliGunBtn) HOOK.heliGunBtn(); });
 tapButton($('bTroops'), () => { if (HOOK.vehTroops) HOOK.vehTroops(); });
 tapButton($('bView'), () => { if (HOOK.viewBtn) HOOK.viewBtn(); });
 tapButton($('bTow'), () => { if (HOOK.towBtn) HOOK.towBtn(); });
@@ -3200,6 +3202,7 @@ window.addEventListener('keydown', (e) => {
     if (k === 'Space' || k === 'KeyC') { e.preventDefault(); return; }
     if (k === 'Enter') { e.preventDefault(); if (!e.repeat) { fireHeld = true; fire(); } return; }
     if (k === 'KeyT' && e.repeat) return;
+    if (k === 'KeyB' && HOOK.vehSeatNow && HOOK.vehSeatNow() === 'drive') { if (!e.repeat && HOOK.heliGunBtn) HOOK.heliGunBtn(); return; }
     if (k === 'KeyV') { if (!e.repeat && HOOK.viewBtn) HOOK.viewBtn(); return; }
   }
   if (k === 'Space') { e.preventDefault(); if (!e.repeat) { fireHeld = true; fire(); } }
@@ -4257,8 +4260,8 @@ function loop(now) {
     if (DR.t > 1.5) {
       const avg = DR.acc / DR.n; DR.acc = 0; DR.n = 0; DR.t = 0;
       let pr = DR.pr;
-      if (avg > 1 / 27) pr = Math.max(DR.min, pr * 0.92); else if (avg < 1 / 45) pr = Math.min(DR.base, pr * 1.06);
-      if (Math.abs(pr - DR.pr) > 0.02) { DR.pr = pr; setRes(pr); }
+      if (avg > 1 / 27) pr = Math.max(DR.min, pr * 0.88); else if (avg < 1 / 45 && performance.now() > (DR.hold || 0)) pr = Math.min(DR.base, pr * 1.06);
+      if (Math.abs(pr - DR.pr) > 0.02) { if (pr < DR.pr) DR.hold = performance.now() + 9000; DR.pr = pr; setRes(pr); }   // смена разрешения — сама по себе рывок: снизили — не дёргаем обратно 9 с
     }
   }
 }

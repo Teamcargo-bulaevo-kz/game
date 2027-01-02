@@ -1450,15 +1450,28 @@ function updateFires(dt) {
     if (PL.alive && !PL.robot && Math.abs(PL.pos.x - f.pos.x) < 1.4 && Math.abs(PL.pos.z - f.pos.z) < 1.4) hurtPlayer(7 * dt, f.pos);
   }
 }
+const EXB = { n: 0, t: 0, snd: 0 };
+// разрыв 23–30-мм снаряда: вспышка, искры, облачко пыли и короткий хлопок
+function shellFx(pt, power, ground, q) {
+  const D = pt.distanceTo(camera.position), k = 0.7 + power;
+  SS.fxGlow(_v.copy(pt).setY(pt.y + 0.3), 0xffe2a8, 1.4 * k, 2.6 * k, 0.09, null, 1, 0, 0, 5);
+  if (ground) { SS.fxPuff(pt, 0x8f7f60, 0.5 * k, 2.3 * k, 0.9, _v2.set(gauss() * 0.6, 2.4, gauss() * 0.6), 0.7, 0, 0, 0); if (q > 0.6 && D < 350) for (let i = 0; i < 2; i++) SS.fxPuff(pt, 0x3a3025, 0.25, 0.35, 1, _v2.set(gauss() * 3, rnd(4, 8), gauss() * 3), 1, 1, terrainH(pt.x, pt.z), 1); }
+  else SS.fxPuff(pt, 0x4a4640, 0.4 * k, 1.6 * k, 0.8, null, 0.6, 0, 0, 0);
+  const AC = SS.getAC(); if (AC && AC.currentTime > EXB.snd) { EXB.snd = AC.currentTime + 0.11; const R = SS.SND.pick('bigf'), v = clamp(60 * (0.3 + power) / (D + 40), 0.05, 0.9); if (R) SS.playBuf(R.b, AC.currentTime + D / 343, 1.5 * v, 0.7 + Math.random() * 0.2, clamp(7000 / (1 + D / 120), 500, 7000), 0, { off: R.off, bus: SS.getGun() }); }
+  SHAKE.a += clamp(power / (D + 4), 0, 0.05);
+}
 function explode(pt, power, opts) {
   opts = opts || {}; if (B.op && B.op.def.boom) B.op.def.boom(B.op, pt, power, opts);
+  // частые взрывы (залп НАР, очередь): чем их больше за последнюю секунду, тем меньше клубов на каждый
+  EXB.n = EXB.n * Math.exp(-Math.max(0, B.t - EXB.t) * 1.6) + (opts.lite ? 0.25 : 1); EXB.t = B.t; const q = clamp(1.35 - EXB.n * 0.16, 0.35, 1), sl = opts.quick ? 0.45 : 1;
+  if (opts.lite) shellFx(pt, power, opts.ground !== false, q); else {
   flashLight(_v.copy(pt).setY(pt.y + 1.5), 3.5 * power);
   { const dd = pt.distanceTo(camera.position); if (dd < 45 && PL.alive) SS.suppress(power * (1 - dd / 45) * 0.9); }
   if (opts.ground !== false && power >= 1.1 && Math.random() < 0.2 && fires.length < 12 && terrainH(pt.x, pt.z) > -0.5 && !inTrench(pt)) fires.push({ pos: pt.clone(), t: rnd(14, 26), acc: 0 });
   if (opts.ground !== false) {
     // кольцо пыли и столб дыма
-    for (let i = 0; i < 9; i++) { const a = i / 9 * TAU + Math.random() * 0.3; SS.fxPuff(pt, 0x9a8a68, 0.8 * power, 3.4 * power, rnd(1.4, 2.4), _v2.set(Math.cos(a) * 8 * power, 0.5, Math.sin(a) * 8 * power), 0.65, 0, 0, 0); }
-    SS.fxPuff(_v.copy(pt).setY(pt.y + 1.5), 0x2b2622, 2 * power, 7 * power, 5.5, _v2.set(0, 2.2, 0), 0.7);
+    for (let i = 0, m = Math.round(9 * q); i < m; i++) { const a = i / m * TAU + Math.random() * 0.3; SS.fxPuff(pt, 0x9a8a68, 0.8 * power, 3.4 * power, rnd(1.4, 2.4), _v2.set(Math.cos(a) * 8 * power, 0.5, Math.sin(a) * 8 * power), 0.65, 0, 0, 0); }
+    SS.fxPuff(_v.copy(pt).setY(pt.y + 1.5), 0x2b2622, 2 * power, 7 * power, 5.5 * sl, _v2.set(0, 2.2, 0), 0.7);
   }
   const dist = pt.distanceTo(camera.position);
   const up = _v.copy(pt); up.y += 0.4 * power;
@@ -1466,19 +1479,20 @@ function explode(pt, power, opts) {
   SS.fxGlow(up, 0xff8a2a, 2 * power, 5 * power, 0.5, null, 1, 0, 0, 4);
   if (isNight()) SS.fxGlow(up, 0xff7a20, 8 * power, 14 * power, 0.35, null, 0.55, 0, 0, 0);
   if (opts.ground !== false) {
-    SS.spawnPuff(pt, 0x8a7a5c, 3.5 * power, 3.2, Math.round(3 + 2 * power), 1.3, 1.4 * power);
+    SS.spawnPuff(pt, 0x8a7a5c, 3.5 * power, 3.2 * (sl < 1 ? 0.6 : 1), Math.round((3 + 2 * power) * q), 1.3, 1.4 * power);
     const fl = terrainH(pt.x, pt.z);
-    for (let i = 0; i < Math.round(4 * power); i++) SS.fxPuff(pt, 0x3a3025, rnd(0.25, 0.6), rnd(0.2, 0.5), rnd(1.5, 2.6), _v2.set(gauss() * 4 * power, rnd(5, 13) * Math.sqrt(power), gauss() * 4 * power), 1, 1, fl, 1);
+    for (let i = 0; i < Math.round(4 * power * q); i++) SS.fxPuff(pt, 0x3a3025, rnd(0.25, 0.6), rnd(0.2, 0.5), rnd(1.5, 2.6), _v2.set(gauss() * 4 * power, rnd(5, 13) * Math.sqrt(power), gauss() * 4 * power), 1, 1, fl, 1);
     if (power >= 0.8) {
       const c = new THREE.Mesh(craterGeo, craterMat); const r = 1.4 * power + 0.6;
       c.scale.set(r * 2, 1, r * 2); c.position.set(pt.x, terrainH(pt.x, pt.z) + 0.04, pt.z); c.rotation.y = Math.random() * TAU; c.receiveShadow = SHD;
       scene.add(c); craters.push(c); if (craters.length > 70) scene.remove(craters.shift());
     }
   }
-  SS.spawnPuff(_v.copy(pt).add(_v2.set(0, 1, 0)), 0x37332e, 4 * power, 6, Math.round(2 + 2 * power), 2.0, 1.0);
+  SS.spawnPuff(_v.copy(pt).add(_v2.set(0, 1, 0)), 0x37332e, 4 * power, 6 * sl, Math.round((2 + 2 * power) * q), 2.0, 1.0);
   boom(dist, power);
   SHAKE.a += clamp(power * 1.4 / (dist + 4), 0, 0.12);
   if (dist < 10 * power && PL.alive) ring(1);
+  }
   if (opts.noDamage) return;
   if (VEH.length) vehBlast(pt, power, opts);
   B.curWeap = opts.weap || (opts.by === 'player' ? 'boom' : null);
@@ -1494,7 +1508,7 @@ function explode(pt, power, opts) {
     const dir = new V3().subVectors(u.pos, pt).setY(0.3).normalize();
     if (!isBot(u)) {
       if (coveredFrom(u.pos, pt)) k *= u.crouch > 0.5 ? 0.15 : PITS.length && SS.pitAt(u.pos.x, u.pos.z) ? 0.45 : 1;
-      if (B.match) { u.lastAtk = opts.owner || (opts.by === 'player' ? PL : null); u.lastWeap = opts.weap === 'mine' ? 'мина' : opts.weap === '2a42' ? '30 мм' : opts.weap === 'atgm' ? 'ПТУР' : opts.weap === 'grenade' ? 'граната' : opts.weap === 'fpv' ? 'FPV-дрон' : opts.weap === 'mortar' || opts.weap === 'art' ? 'миномёт' : 'РПГ'; u.lastZone = 'blast'; if (opts.by === 'player') u.plHitT = B.t; }
+      if (B.match) { u.lastAtk = opts.owner || (opts.by === 'player' ? PL : null); u.lastWeap = opts.weap === 'mine' ? 'мина' : opts.weap === '2a42' || opts.weap === 'gsh30' ? '30 мм' : opts.weap === 'atgm' ? 'ПТУР' : opts.weap === 'nar' ? 'НАР' : opts.weap === 'grenade' ? 'граната' : opts.weap === 'fpv' || opts.weap === 'fpvh' ? 'FPV-дрон' : opts.weap === 'mortar' || opts.weap === 'art' ? 'миномёт' : 'РПГ'; u.lastZone = 'blast'; if (opts.by === 'player') u.plHitT = B.t; }
       hurtHuman(u, 140 * power * k, opts.by, dir, true);
       u.supp += 4;
     } else {
@@ -1516,7 +1530,7 @@ function explode(pt, power, opts) {
     if (d < R) {
       let k = Math.pow(1 - d / R, 1.5); if (P.eye < 1.2 && coveredFrom(PL.pos, pt)) k *= 0.15; else if (P.eye < 1.2 && inTrench(PL.pos)) k *= 0.3; else if (PITS.length && SS.pitAt(P.x, P.z) && coveredFrom(PL.pos, pt)) k *= 0.45; if (indoorAt(PL.pos) && !indoorAt(pt)) k *= 0.25; if (B.veh) k *= B.veh.seat === 'gun' && B.veh.v.K.open ? 0.8 : B.veh.v.K.blast;
       if (PL.robot) ['torso', 'legs', 'armL', 'armR', 'head'].forEach((z) => hurtPlayerRobot(z, 0, pt, 55 * power * k));
-      else { { PL.atkT = B.t; PL.lastAtk = opts.owner || (opts.by === 'player' ? PL : null); PL.lastWeap = opts.weap === 'grenade' ? 'граната' : opts.weap === 'fpv' ? 'FPV-дрон' : opts.weap === 'mortar' || opts.weap === 'art' ? 'миномёт' : 'РПГ'; PL.lastZone = 'blast'; } hurtPlayer(130 * power * k, pt, 'blast'); }
+      else { { PL.atkT = B.t; PL.lastAtk = opts.owner || (opts.by === 'player' ? PL : null); PL.lastWeap = opts.weap === 'grenade' ? 'граната' : opts.weap === 'fpv' || opts.weap === 'fpvh' ? 'FPV-дрон' : opts.weap === 'mortar' || opts.weap === 'art' ? 'миномёт' : 'РПГ'; PL.lastZone = 'blast'; } hurtPlayer(130 * power * k, pt, 'blast'); }
     }
   }
   B.curWeap = null;
@@ -1655,7 +1669,8 @@ function launchRocket(origin, dir, team, player, owner, smoke) {
   const dist = origin.distanceTo(camera.position);
   const AC = SS.getAC();
   if (AC) { const t = AC.currentTime + dist / 343, v = clamp(20 / (dist + 20), 0.05, 1); SS.noiseHit(t, 0.4, 'lowpass', 700, 0.9 * v); SS.noiseHit(t + 0.05, 1.0, 'bandpass', 900, 0.4 * v, 1); }
-  if (player) { SHAKE.a += 0.02; SS.spawnPuff(origin.clone().addScaledVector(dir, -2.2), 0xcfc8b8, 2.2, 2.5, 5, 0.4, 0.6); PL.firedT = B.t; }
+  const air = B.veh && B.veh.v.K.air;   // из вертолёта — короткий выхлоп, не застилает обзор
+  if (player) { SHAKE.a += air ? 0.006 : 0.02; if (air) SS.spawnPuff(origin.clone().addScaledVector(dir, -2.2), 0xcfc8b8, 1.1, 0.7, 1, 0.2, 0.3); else SS.spawnPuff(origin.clone().addScaledVector(dir, -2.2), 0xcfc8b8, 2.2, 2.5, 5, 0.4, 0.6); PL.firedT = B.t; }
   if (owner) owner.firedT = B.t;
 }
 HOOK.launchRocket = (o, d, team, player, smoke) => launchRocket(o, d, team, player, null, smoke);
@@ -1804,7 +1819,7 @@ function updateRockets(dt) {
       if (hit.tg) { const T = hit.tg.T; T.hits.push({ a: hit.tg.a, b: T.kind === 'steel' ? hit.tg.b + 0.735 : hit.tg.b, score: 10 }); if (T.kind === 'ring') SS.paintRing(T); else { SS.paintSteel(T); T.swingV += 6; } }
       if (r.smoke) { SS.spawnPuff(hit.pt, 0xcfcac0, 1.5, 3, 6, 1.2, 0.5); smokeWall(hit.pt, r.v, 3); scene.remove(r.mesh); rockets.splice(i, 1); continue; }
       if (r.gl && r.t < 0.25) { SS.spawnPuff(hit.pt, 0x8a8070, 0.3, 0.6, 2, 0.3, 0.1); scene.remove(r.mesh); rockets.splice(i, 1); continue; }   // ВОГ взводится через 10–15 м
-      explode(hit.pt, r.atgm ? 2.6 : r.gl ? 0.8 : 1.6, { weap: r.atgm ? 'atgm' : r.gl ? 'grenade' : undefined, owner: r.player ? PL : r.owner, by: r.player ? 'player' : '', direct: hit.u ? { u: hit.u, zone: hit.zone } : null, veh: hit.veh, ground: !hit.air });
+      explode(hit.pt, r.atgm ? 2.6 : r.gl ? 0.8 : r.lite ? 1.9 : 1.6, { weap: r.atgm ? 'atgm' : r.gl ? 'grenade' : r.lite ? 'nar' : undefined, owner: r.player ? PL : r.owner, by: r.player ? 'player' : '', direct: hit.u ? { u: hit.u, zone: hit.zone } : null, veh: hit.veh, ground: !hit.air, quick: !!r.lite });
       scene.remove(r.mesh); rockets.splice(i, 1);
       continue;
     }
@@ -1812,7 +1827,7 @@ function updateRockets(dt) {
     r.mesh.lookAt(_v.copy(r.p).sub(r.v));
     r.mesh.userData.fl.visible = !r.gl && r.t > 0.06 && (r.t < 0.56 || !!r.atgm);
     r.sm += dt;
-    if (r.sm > 0.03 && !r.gl) { r.sm = 0; SS.spawnPuff(r.p, r.t < 0.56 ? 0xd9d4c8 : 0xa9a49a, 0.5, 2.2, 1, 0.15, 0.03); }
+    if (r.sm > (r.lite ? 0.075 : 0.03) && !r.gl) { r.sm = 0; SS.spawnPuff(r.p, r.t < 0.56 ? 0xd9d4c8 : 0xa9a49a, 0.5, 2.2, 1, 0.15, 0.03); }
   }
 }
 const RK_TABLE = (function () {
@@ -2162,7 +2177,7 @@ function atmosphere(dt) {
 }
 
 /* ================= мини-карта ================= */
-const MM = $('minimap'), mmc = MM ? MM.getContext('2d') : null;
+const MM = $('minimap'), mmc = MM ? MM.getContext('2d', { willReadFrequently: true }) : null;
 let mmBig = false;
 // большая карта в «Наступлении»: тап по своей машине — выбрать, тап по карте — машина едет туда (тап по базе — домой)
 function mmWorld(e) {
@@ -2277,8 +2292,8 @@ function resupply() { PL.bags = bagsMax();
   RIFLES.forEach((r) => { const t = TUR[r.id]; if (t.mags != null) t.mags = magDefault(r); if (r.type === 'rocket' && r.org !== 'BOT') t.reserve = r.atgm ? 3 : r.gl ? 8 : R.rockets != null ? R.rockets : 2; });
   PL.gren = Math.max(PL.gren || 0, R.gren || 0); PL.kit = Math.max(PL.kit, R.kits || 1);
   updateGrenBtn(); updateMedBtn(); $('bGren').hidden = !(PL.gren > 0); SS.updateWeaponUI();
-  const dr = DRN.fpvN < FPV_N || DRN.batt < 150; DRN.fpvN = Math.max(DRN.fpvN, FPV_N); DRN.batt = 150;
-  feed('Боеприпасы, гранаты и аптечки пополнены' + (dr ? '; FPV — 2 шт., батарея дрона заряжена' : ''), 'me');
+  const dr = DRN.fpvN < FPV_N || DRN.fpvH < FPV_N || DRN.batt < 150; DRN.fpvN = Math.max(DRN.fpvN, FPV_N); DRN.fpvH = Math.max(DRN.fpvH, FPV_N); fpvBtns(); DRN.batt = 150;
+  feed('Боеприпасы, гранаты и аптечки пополнены' + (dr ? '; FPV — по ' + FPV_N + ' каждого вида, батарея дрона заряжена' : ''), 'me');
 }
 HOOK.weapons = () => (B.active ? B.loadout.slice() : null);
 HOOK.canSwitch = () => !(B.active && (B.mounted || B.mortarMode || B.veh));
@@ -3065,6 +3080,8 @@ function brainAttack(team) {
       else if (!g.goal) { const en = B.wm[enemyTeam(team)]; g.goal = new V3(en[0], 0, en[1]); }
       g.route = [[g.goal.x, g.goal.z]]; g.wi = 0;
     }
+    if (!g.route || !g.route.length) { const q = g.goal || teamMed(foe) || HILLV; g.route = [[q.x, q.z]]; g.wi = 0; }   // группа без маршрута (десант, штабные) — идёт к цели
+    if (g.wi > g.route.length && g.phase !== 'march') g.wi = g.route.length - 1;
     if (POINTS() && B.pts) { const pt = pickPoint(g, team, c); if (g.ptN !== pt.n) { g.atPt = null; if (ADVM()) { g.smoked = false; if (g.phase === 'bound') g.phase = 'deploy'; } } g.ptN = pt.n; g.goal = pt.pos; g.route = [[pt.pos.x, pt.pos.z]]; g.wi = 0; }
     if (!WALL() && !B.fallback && B.line && B.line[enemyTeam(team)] === 2 && g.goal !== campLineSpots().center) { g.goal = campLineSpots().center; g.route = [[0, HILL.cz], [g.goal.x, g.goal.z]]; g.wi = c.z > HILL.cz - 30 ? 1 : 0; if (g.phase === 'march') g.phase = 'bound'; }
     if (B.fallback && !WALL() && team !== B.fallTeam && g.goal !== B.fallPt) { g.goal = B.fallPt; g.route = [[0, HILL.cz], [B.fallPt.x, B.fallPt.z]]; g.wi = c.z > HILL.cz - 30 ? 1 : 0; if (g.phase === 'march') g.phase = 'bound'; }
@@ -5179,8 +5196,9 @@ function heavyTick(dt) {
   }
 }
 // ===================== ДРОНЫ: разведчик и FPV (у игрока и у ботов) =====================
-const FPV_N = 3;   // столько FPV выдаётся в начале боя и из ящика
-const DRN = { on: null, air: [], batt: 150, fpvN: FPV_N, alt: 75, aiT: { h: 90, r: 70 }, aiF: { h: 70, r: 70 }, aiN: { h: 10, r: 10 } };
+const FPV_N = 3;   // столько FPV каждого вида (кумулятивных и фугасных) выдаётся в начале боя и из ящика
+function fpvBtns() { const a = $('fpvTxt'), b = $('fpvHTxt'); if (a) a.textContent = 'FPV КУМ ' + DRN.fpvN; if (b) b.textContent = 'FPV ФУГ ' + DRN.fpvH; }
+const DRN = { on: null, air: [], batt: 150, fpvN: FPV_N, fpvH: FPV_N, alt: 75, aiT: { h: 90, r: 70 }, aiF: { h: 70, r: 70 }, aiN: { h: 10, r: 10 } };
 const _dq = new V3();
 function segT(c, r, p0, p1) {   // параметр пересечения отрезка со сферой (или null)
   const dx = p1.x - p0.x, dy = p1.y - p0.y, dz = p1.z - p0.z, fx = p0.x - c.x, fy = p0.y - c.y, fz = p0.z - c.z;
@@ -5206,7 +5224,7 @@ function droneRemove(d) { d.dead = true; scene.remove(d.mesh); const i = DRN.air
 function droneDown(d, byPl) {
   if (d.dead) return;
   SS.spawnPuff(d.pos, 0x3a3a36, 0.4, 1.6, 4, 0.6, 0.2); sparks(d.pos.clone(), 6, 0.4);
-  if (d.kind === 'fpv') explode(d.pos.clone(), 0.6, { by: byPl ? 'player' : '', weap: 'grenade', ground: false });
+  if (d.kind === 'fpv') explode(d.pos.clone(), d.he ? 1 : 0.6, { by: byPl ? 'player' : '', weap: 'grenade', ground: false });
   if (byPl) { feed('Дрон противника сбит!', 'me'); B.kc = B.kc || {}; } else if (d.team === PL.team) feed(d.kind === 'fpv' ? 'Наш FPV сбит' : 'Наш разведдрон сбит', 'bad');
   droneRemove(d);
 }
@@ -5214,6 +5232,7 @@ function droneDown(d, byPl) {
 HOOK.droneOn = () => !!DRN.on;
 HOOK.droneVZ = (v) => { DRN.vz = v; };
 HOOK.droneBtn = function (kind) {
+  const he = kind === 'fpvh'; if (he) kind = 'fpv';   // фугасный — по пехоте
   if (!B.active || !PL.alive) return;
   if (DRN.on) { if (DRN.on.kind === 'rec') droneExit(); return; }
   if (PL.downed) { feed('Вы тяжело ранены — не до дрона', 'bad'); return; }
@@ -5221,18 +5240,18 @@ HOOK.droneBtn = function (kind) {
   if (B.mounted || B.mortarMode) { feed('Сначала отойдите от орудия', 'bad'); return; }
   SS.setAim('hip');   // иначе картинка с дрона остаётся в прицеле
   if (kind === 'rec' && DRN.batt <= 5) { feed('Разведдрон: батарея разряжена', 'bad'); return; }
-  if (kind === 'fpv' && DRN.fpvN <= 0) { feed('FPV-дронов больше нет', 'bad'); return; }
+  if (kind === 'fpv' && (he ? DRN.fpvH : DRN.fpvN) <= 0) { feed((he ? 'Фугасные' : 'Кумулятивные') + ' FPV кончились — пополнение в ящике', 'bad'); return; }
   const p = camera.position.clone(); p.y += 1.5; p.x += Math.sin(P.yaw) * -1; p.z += Math.cos(P.yaw) * -1;
   const d = droneAdd(kind, PL.team, p, PL);
-  if (kind === 'fpv') { DRN.fpvN--; d.vel.set(-Math.sin(P.yaw), 0.3, -Math.cos(P.yaw)).multiplyScalar(12); }
+  if (kind === 'fpv') { d.he = he; if (he) DRN.fpvH--; else DRN.fpvN--; fpvBtns(); d.vel.set(-Math.sin(P.yaw), 0.3, -Math.cos(P.yaw)).multiplyScalar(12); }
   DRN.on = { d, kind, py: P.yaw, pp: P.pitch, hp0: PL.hp, fireT: 0 };
   P.pitch = kind === 'rec' ? -0.6 : -0.1;
   document.body.classList.add('drone'); droneHud();
-  feed(kind === 'rec' ? 'Разведдрон в воздухе: джойстик — полёт, обзор — камера, ОГОНЬ — целеуказание. Повторно «ДРОН» — посадка.' : 'FPV в полёте: обзор — направление, джойстик вперёд/назад — скорость. Наведите рамку на технику — дрон захватит её и дойдёт сам', 'me');
+  feed(kind === 'rec' ? 'Разведдрон в воздухе: джойстик — полёт, обзор — камера, ОГОНЬ — целеуказание. Повторно «ДРОН» — посадка.' : (he ? 'Фугасный FPV (по пехоте)' : 'Кумулятивный FPV (по технике)') + ': обзор — направление, джойстик вперёд/назад — скорость. Врезайтесь в цель' + (he ? ' или жмите «ОГОНЬ» — подрыв в воздухе' : '!'), 'me');
 };
 function droneClear() {
   if (DRN.on) droneExit(); for (const d of DRN.air.slice()) droneRemove(d);
-  DRN.batt = 150; DRN.fpvN = FPV_N; DRN.alt = 75; DRN.vz = 0; DRN.aiT = { h: rnd(80, 120), r: rnd(55, 90) }; DRN.aiF = { h: rnd(55, 95), r: rnd(55, 95) }; DRN.aiN = { h: 10, r: 10 };
+  DRN.batt = 150; DRN.fpvN = DRN.fpvH = FPV_N; fpvBtns(); DRN.alt = 75; DRN.vz = 0; DRN.aiT = { h: rnd(80, 120), r: rnd(55, 90) }; DRN.aiF = { h: rnd(55, 95), r: rnd(55, 95) }; DRN.aiN = { h: 10, r: 10 };
 }
 function droneExit() {
   const o = DRN.on; if (!o) return; DRN.on = null;
@@ -5243,7 +5262,7 @@ function droneHud() {
   let h = $('droneHud'); if (!h) { h = document.createElement('div'); h.id = 'droneHud'; document.body.appendChild(h); }
   const o = DRN.on; if (!o) { h.hidden = true; return; }
   const d = o.d, agl = Math.round(d.pos.y - terrainH(d.pos.x, d.pos.z)), far = Math.round(Math.hypot(d.pos.x - PL.pos.x, d.pos.z - PL.pos.z));
-  h.hidden = false; h.innerHTML = (o.kind === 'rec' ? 'РАЗВЕДДРОН · батарея ' + Math.round(DRN.batt) + ' с · держит ' + Math.round(DRN.alt) + ' м' : 'FPV · БЧ ПГ-7 · ' + Math.round(d.vel.length() * 3.6) + ' км/ч') + ' · выс. ' + agl + ' м · ' + far + ' м от вас' + (far > (o.kind === 'fpv' ? 850 : 650) ? ' · <b>СЛАБЫЙ СИГНАЛ</b>' : '') + (o.kind === 'rec' ? '<i></i>' : ' · заряд ' + Math.max(0, Math.round(55 - d.t)) + ' с');
+  h.hidden = false; h.innerHTML = (o.kind === 'rec' ? 'РАЗВЕДДРОН · батарея ' + Math.round(DRN.batt) + ' с · держит ' + Math.round(DRN.alt) + ' м' : 'FPV · ' + (d.he ? 'ФУГАС' : 'КУМУЛЯТИВ') + ' · ' + Math.round(d.vel.length() * 3.6) + ' км/ч') + ' · выс. ' + agl + ' м · ' + far + ' м от вас' + (far > (o.kind === 'fpv' ? 850 : 650) ? ' · <b>СЛАБЫЙ СИГНАЛ</b>' : '') + (o.kind === 'rec' ? '' : ' · заряд ' + Math.max(0, Math.round(55 - d.t)) + ' с') + '<i></i>';
 }
 function droneMark() {   // целеуказание с дрона: точка под маркой — для миномётов и пулемётов
   const o = DRN.on, d = o.d; _dq.set(0, 0, -1).applyQuaternion(camera.quaternion);
@@ -5276,8 +5295,7 @@ function droneTick(dt) {
         if (DRN.batt <= 0) { feed('Разведдрон: батарея села — посадка', 'bad'); droneExit(); }
       } else {
         // FPV: летит туда, куда смотрит камера; джойстик — газ
-        const tgtSp = clamp(29 + (o.my || 0) * 15, 14, 44);
-        fpvSeek(o, d, dt);
+        const tgtSp = clamp(26 + (o.my || 0) * 12, 12, 40);
         _dq.set(0, 0, -1).applyQuaternion(camera.quaternion); { const vz = clamp((DRN.vz || 0) + (o.kz || 0), -1, 1); if (vz) { _dq.y += vz * 0.45; _dq.normalize(); } }
         const cur = d.vel.length(), ns = lerp(cur, tgtSp, Math.min(1, dt * 1.5));
         const prevY = Math.atan2(-d.vel.x, -d.vel.z); d.vel.lerp(_dq.multiplyScalar(ns), Math.min(1, dt * 4)); o.turn = angDiff(Math.atan2(-d.vel.x, -d.vel.z), prevY) / Math.max(dt, 1e-3);
@@ -5324,9 +5342,9 @@ function fpvHit(d, p0, p1, fall) {
 function fpvBoom(d, pt, veh, fall) {
   const byPl = d.owner === PL; let kd = fall ? 0.55 : 1;
   if (!veh) { let bd = 2.5; for (const v of VEH) { if (!v.alive || v.team === d.team) continue; const q = boxDist(v, pt); if (q < bd) { bd = q; veh = v; } } if (veh) kd *= 1 - bd * 0.2; }
-  const was = veh && veh.alive, nm = veh && veh.K.name;
-  explode(pt, fall ? 0.9 : 1.7, { by: byPl ? 'player' : '', owner: byPl ? PL : null, veh, weap: 'fpv', kd, ground: !veh && pt.y - terrainH(pt.x, pt.z) < 1 });
-  if (byPl) { if (!was) feed('FPV: подрыв, кв. ' + grid(pt), 'me'); else if (veh.alive) feed('FPV: ' + nm + ' подбит — осталось ' + Math.max(1, Math.round(veh.hp / veh.K.hp * 100)) + '%. Добейте вторым', 'me'); }
+  const was = veh && veh.alive, nm = veh && veh.K.name, n0 = byPl ? units.filter((u) => u.team !== PL.team && u.alive && !u.down).length : 0;
+  explode(pt, d.he ? (fall ? 1.8 : d.ai ? 2.1 : 3.2) : fall ? 0.9 : 1.7, { by: byPl ? 'player' : '', owner: byPl ? PL : null, veh, weap: d.he ? 'fpvh' : 'fpv', kd, ground: !veh && pt.y - terrainH(pt.x, pt.z) < 1 });
+  if (byPl) { if (!was) { const k = n0 - units.filter((u) => u.team !== PL.team && u.alive && !u.down).length; feed('FPV: подрыв, кв. ' + grid(pt) + (k > 0 ? ' — поражено: ' + k : ''), 'me'); } else if (veh.alive) feed('FPV: ' + nm + ' подбит — осталось ' + Math.max(1, Math.round(veh.hp / veh.K.hp * 100)) + '%. Добейте вторым', 'me'); }
   else if (was && veh.alive) feed('FPV: ' + (isFriend(d.team) ? 'наш дрон попал в ' : 'попадание в наш ') + nm, isFriend(d.team) ? 'me' : 'bad');
   droneRemove(d);
 }
@@ -5335,44 +5353,33 @@ function boxDist(v, p) {
   const b = v.boxes[0], dx = p.x - v.pos.x, dz = p.z - v.pos.z, lx = dx * b.u.x + dz * b.u.z, lz = dx * b.n.x + dz * b.n.z, ly = p.y - v.pos.y;
   return Math.hypot(Math.max(b.mn[0] - lx, 0, lx - b.mx[0]), Math.max(b.mn[1] - ly, 0, ly - b.mx[1]), Math.max(b.mn[2] - lz, 0, lz - b.mx[2]));
 }
-// Захват цели: машина в рамке ближе 220 м — камера сама доводит дрон до неё. Резко увели взгляд или дым — захват снят.
-function fpvSeek(o, d, dt) {
-  _dq.set(0, 0, -1).applyQuaternion(camera.quaternion);
-  let best = null, bc = o.lock ? 0.93 : 0.975;
-  for (const v of VEH) {
-    if (!v.alive || v.team === d.team) continue;
-    fpvAim(v, _v3); const L = _v3.distanceTo(d.pos); if (L > 320 || L < 1) continue;
-    const c = _v2.copy(_v3).sub(d.pos).dot(_dq) / L; if (c < (o.tg === v ? Math.min(bc, 0.93) : bc)) continue;
-    bc = Math.max(bc, c); best = { v, L };
-  }
-  if (best && (o.losT = (o.losT || 0) - dt) <= 0) { o.losT = 0.2; fpvAim(best.v, _v3); o.see = !smokeBetween(d.pos, _v3) && los(d.pos, _v3, null, best.v); }
-  if (!best || !o.see) { o.tg = best ? best.v : null; o.tgL = best ? best.L : 0; o.lock = false; return; }
-  const was = o.lock; o.tg = best.v; o.tgL = best.L; o.lock = best.L < 220;
-  if (!o.lock) return;
-  if (!was) SS.sfx && SS.sfx('click', 0.7);
-  // упреждение по ходу цели; доворот ограничен — прицел всегда можно перебить пальцем
-  const v = best.v, k = best.L / Math.max(12, d.vel.length()); fpvAim(v, _v3); _v3.x += v.vel.x * k; _v3.y += flying(v) ? (v.vy || 0) * k : 0; _v3.z += v.vel.z * k; _v3.sub(d.pos);
-  const wy = Math.atan2(-_v3.x, -_v3.z), wp = Math.atan2(_v3.y, Math.hypot(_v3.x, _v3.z)), r = (best.L < 90 ? 2.6 : 1.4) * dt;
-  P.yaw += clamp(angDiff(wy, P.yaw), -r, r); P.pitch += clamp(wp - P.pitch, -r, r);
-}
 const fpvAim = (v, out) => out.set(v.pos.x, v.pos.y + (v.boxes[0].mx[1] - 0.15), v.pos.z);
-// картинка с FPV: горизонт, рамка цели, помехи на краю связи; игроку в технике — метка летящего на него дрона
+// подсветка техники противника: рамка, название, дальность. Видимость (рельеф, дома, дым) проверяется раз в 0,35 с; наведения нет
+const TMK = new Map();
+function techMarks(o, W, H, D, eye, max, skip) {
+  const fz = H / 2 / Math.tan(camera.fov * Math.PI / 360); let n = 0;
+  for (const v of VEH) {
+    if (!v.alive || v.team === PL.team || v === skip) continue;
+    fpvAim(v, _v3); const L = _v3.distanceTo(eye); if (L > max || L < 2) continue;
+    const p = toScreen(_v3, W, H); if (!p || p[0] < -20 || p[0] > W + 20 || p[1] < -20 || p[1] > H + 20) continue;
+    let m = TMK.get(v); if (!m) TMK.set(v, m = { t: -9, ok: false });
+    if (Math.abs(B.t - m.t) > 0.35) { m.t = B.t + Math.random() * 0.1; fpvAim(v, _v3); m.ok = !smokeBetween(eye, _v3) && (los(eye, _v3, skip || null, v) || (_v3.y += 0.7, los(eye, _v3, skip || null, v))); }   // видна хотя бы крыша
+    if (!m.ok) continue; n++;
+    const s = clamp(v.K.len * 0.55 * fz / L, 11 * D, 90 * D), q = s * 0.4, y = p[1] + 0.9 * fz / L, near = L < 150; o.save(); o.strokeStyle = near ? '#ff6b52' : '#ffd76a'; o.lineWidth = 2 * D; o.beginPath();
+    for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { o.moveTo(p[0] + a * s, y + b * (s * 0.7 - q)); o.lineTo(p[0] + a * s, y + b * s * 0.7); o.lineTo(p[0] + a * (s - q), y + b * s * 0.7); } o.stroke();
+    o.font = '600 ' + 10 * D + 'px sans-serif'; o.textAlign = 'center'; const t = v.K.short + ' · ' + Math.round(L) + ' м', w = o.measureText(t).width + 8 * D, ty = y - s * 0.7 - 6 * D;
+    o.fillStyle = 'rgba(10,14,10,.55)'; o.fillRect(p[0] - w / 2, ty - 10 * D, w, 13 * D); o.fillStyle = near ? '#ff8a70' : '#ffd76a'; o.fillText(t, p[0], ty); o.restore();
+  }
+  return n;
+}
+// картинка с FPV: рамки техники и помехи на краю связи; игроку в технике — метка летящего на него дрона
 function droneOverlay(o, W, H, D) {
   const on = DRN.on;
-  if (on && on.kind === 'fpv' && !on.d.dead) {
-    const d = on.d, far = Math.hypot(d.pos.x - PL.pos.x, d.pos.z - PL.pos.z), cx = W / 2, cy = H / 2, ro = camera.rotation.z;
-    o.save(); o.lineWidth = 1.5 * D; o.strokeStyle = 'rgba(225,255,215,.8)'; o.font = '600 ' + 10 * D + 'px sans-serif'; o.shadowColor = '#000'; o.shadowBlur = 3 * D;
-    o.beginPath(); o.moveTo(cx - 12 * D, cy); o.lineTo(cx - 4 * D, cy); o.moveTo(cx + 4 * D, cy); o.lineTo(cx + 12 * D, cy); o.moveTo(cx, cy + 4 * D); o.lineTo(cx, cy + 12 * D); o.stroke();
-    { const py = Math.tan(P.pitch) / Math.tan(camera.fov * Math.PI / 360) * H / 2; o.save(); o.translate(cx, cy); o.rotate(ro); o.globalAlpha = 0.45; o.beginPath(); o.moveTo(-90 * D, py); o.lineTo(-34 * D, py); o.moveTo(34 * D, py); o.lineTo(90 * D, py); o.stroke(); o.restore(); }
-    if (on.tg && on.tg.alive) {
-      const p = toScreen(fpvAim(on.tg, _v), W, H), lk = on.lock;
-      if (p) { const s = clamp(1700 / Math.max(8, on.tgL), 12, 70) * D, q = s * 0.4; o.strokeStyle = o.fillStyle = lk ? '#ff6b52' : '#ffd76a'; o.lineWidth = 2 * D; o.beginPath();
-        for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { o.moveTo(p[0] + a * s, p[1] + b * (s - q)); o.lineTo(p[0] + a * s, p[1] + b * s); o.lineTo(p[0] + a * (s - q), p[1] + b * s); } o.stroke();
-        const t = (lk ? 'ЗАХВАТ · ' : '') + on.tg.K.short + ' · ' + Math.round(on.tgL) + ' м', w = o.measureText(t).width + 10 * D, y = p[1] - s - 8 * D; o.shadowBlur = 0; o.fillStyle = 'rgba(10,14,10,.6)'; o.fillRect(p[0] - w / 2, y - 11 * D, w, 15 * D); o.fillStyle = lk ? '#ff8a70' : '#ffd76a'; o.textAlign = 'center'; o.fillText(t, p[0], y); }
-    }
-    const ns = clamp((far - 780) / 320, 0, 1) + (d.pos.y - terrainH(d.pos.x, d.pos.z) < 2 && far > 400 ? 0.12 : 0);
-    if (ns > 0) { o.shadowBlur = 0; for (let i = 0; i < 6 + ns * 50; i++) { o.fillStyle = 'rgba(' + (Math.random() < 0.5 ? '235,240,235' : '20,24,22') + ',' + (0.1 + ns * 0.4) + ')'; o.fillRect(Math.random() * W, Math.random() * H, rnd(20, 220) * D, rnd(1, 3) * D); } }
-    o.restore(); return;
+  if (on && !on.d.dead) {
+    const d = on.d, far = Math.hypot(d.pos.x - PL.pos.x, d.pos.z - PL.pos.z); techMarks(o, W, H, D, d.pos, on.kind === 'fpv' ? 500 : 450, null);
+    const ns = on.kind === 'fpv' ? clamp((far - 780) / 320, 0, 1) : 0;
+    if (ns > 0) { o.save(); for (let i = 0; i < 6 + ns * 50; i++) { o.fillStyle = 'rgba(' + (Math.random() < 0.5 ? '235,240,235' : '20,24,22') + ',' + (0.1 + ns * 0.4) + ')'; o.fillRect(Math.random() * W, Math.random() * H, rnd(20, 220) * D, rnd(1, 3) * D); } o.restore(); }
+    return;
   }
   if (!PL.alive || on) return;
   for (const d of DRN.air) {
@@ -5438,7 +5445,7 @@ function aiFpvLaunch(team) {
   if (!tgt) { const nests = units.filter((u) => u.alive && !u.veh && u.team === foe && !busy(u) && (u.nest || u.cls === 'hmg' || u.cls === 'mg') && TK[team].has(u) && B.t - TK[team].get(u).t < 40); if (!nests.length || Math.random() < 0.5) return false; tgt = nests[(Math.random() * nests.length) | 0]; }
   // запускают из укрытия позади своих
   const tp = tgt.pos, bl = Math.hypot(own.x - tp.x, own.z - tp.z) || 1, p = new V3(own.x + (own.x - tp.x) / bl * 30 + gauss() * 20, 0, own.z + (own.z - tp.z) / bl * 30 + gauss() * 20); p.y = terrainH(p.x, p.z) + 12;
-  const d = droneAdd('fpv', team, p, null); d.ai = { tgt, mode: 'fpv' }; DRN.aiN[team]--;
+  const d = droneAdd('fpv', team, p, null); d.ai = { tgt, mode: 'fpv' }; d.he = !tgt.K; DRN.aiN[team]--;
   if (!me && (tgt === (B.veh && B.veh.v) || tgt.team === PL.team)) feed('Над полем FPV-дрон противника — ' + (tgt.K ? 'идёт на ' + tgt.K.name : 'на пулемётчиков') + '! Стреляйте по нему!', 'bad');
   else if (me) feed('Наш FPV пошёл на ' + (tgt.K ? tgt.K.name : 'пулемётный расчёт') + ' противника', 'me');
   return true;
@@ -5934,7 +5941,9 @@ HOOK.mineBtn = function () {
 // разрыв 30-мм осколочно-фугасного снаряда
 HOOK.heBurst = function (pt, b) {
   if (!B.active) return;
-  explode(pt, b.rf.id === 'upk23' ? 0.24 : 0.34, { by: b.player ? 'player' : '', owner: b.owner || (b.player ? PL : null), weap: '2a42', ground: pt.y - terrainH(pt.x, pt.z) < 0.6 });
+  const g30 = b.rf.id === 'gsh30'; let veh = null;
+  if (g30) { let bd = 0.6; for (const v of VEH) if (v.alive && Math.abs(v.pos.x - pt.x) < 14 && Math.abs(v.pos.z - pt.z) < 14) { const q = boxDist(v, pt); if (q < bd) { bd = q; veh = v; } } }
+  explode(pt, g30 ? 1 : b.rf.id === 'upk23' ? 0.24 : 0.34, { by: b.player ? 'player' : '', owner: b.owner || (b.player ? PL : null), weap: g30 ? 'gsh30' : '2a42', veh, lite: true, ground: pt.y - terrainH(pt.x, pt.z) < 0.6 });
 };
 HOOK.dayNight = function (night) {
   if (!B.active || B.over) return;
@@ -6140,7 +6149,7 @@ const VK = {
   // Ми-24: пилот — пушечные контейнеры 23 мм и НАР С-8, наводчик — носовой пулемёт 12,7 мм, десант 8 чел.
   heli: { name: 'Ми-24', short: 'Ми-24', hp: 1000, mass: 9000, kw: 3200, G: [60], f0: 5, brake: 6, crr: 0.03, cda: 4, rev: 15, air: true,
     L: 5, steer: 0, steerV: 10, steerR: 2, yawK: 6, grip: 0.8, len: 15, wid: 6.4, wr: 0.36, swim: false, pitchK: 0, rollK: 0, eng: 't',
-    nar: 40, upk: 400, vMax: 62,
+    nar: 80, upk: 400, g30: 250, vMax: 62,
     arm: { f: 4500, s: 4200, r: 3800, t: 3800, tur: 3800 }, rpg: { f: 0.75, s: 0.85, r: 0.95, t: 0.9, tur: 0.85 }, blast: 0.08, nearK: 0.9, grenK: 0.3,
     seats: { drive: [0, 1.9, -3.0], gun: [0, 1.4, -4.5], pass: [0, 1.2, 0.4] }, cap: 8,
     camD: 17, camH: 7.2, respawn: 180, wpn: ['kordv'], trav: 2.6, stab: 0.92, elev: [-1.05, 0.22], sight: [0, -0.42, -0.62], turY: 0.86, turZ: -4.9,
@@ -6552,10 +6561,16 @@ function vehBlast(pt, power, opts) {
     const K = v.K, b = v.boxes[0], lx = dx * b.u.x + dz * b.u.z, lz = dx * b.n.x + dz * b.n.z, ly = pt.y - v.pos.y;
     const ex = Math.max(b.mn[0] - lx, 0, lx - b.mx[0]), ey = Math.max(b.mn[1] - ly, 0, ly - b.mx[1]), ez = Math.max(b.mn[2] - lz, 0, lz - b.mx[2]), d = Math.hypot(ex, ey, ez);
     const own = opts.owner, by = opts.by;
+    // ГШ-30: бронебойно-фугасный снаряд — около 90 единиц с попадания, рядом с машиной — осколки по ходовой
+    if (opts.weap === 'gsh30') {
+      if (opts.veh === v) { const zone = vehZone(v, pt, 0); if (Math.random() < 0.3) sysHit(v, zone, 0.12); if (by === 'player') { HM.t = 0.2; HM.kind = 'pen'; } vehDamage(v, 90 * (zone === 'f' ? 0.7 : zone === 't' || zone === 'r' ? 1.15 : 1) * rnd(0.8, 1.2), by, own); }
+      else if (d < 3) vehDamage(v, 26 * (1 - d / 3), by, own);
+      continue;
+    }
     if (opts.veh === v && opts.weap !== 'grenade') {
       // прямое попадание кумулятивной гранаты: пробитие почти любой грани; лоб держит лучше, корма и борт — хуже
       const zone = vehZone(v, pt, ly > b.mx[1] - 0.05 && v.boxes[1] ? 1 : 0), k = K.rpg[zone];
-      const fpv = opts.weap === 'fpv', dmg = fpv ? 1100 * Math.max(k, zone === 'tur' ? 1.05 : 0) * rnd(0.88, 1.12) * (opts.kd || 1) : 430 * power * k;
+      const fpv = opts.weap === 'fpv', dmg = opts.weap === 'fpvh' ? 420 * k * (opts.kd || 1) : fpv ? 1100 * Math.max(k, zone === 'tur' ? 1.05 : 0) * rnd(0.88, 1.12) * (opts.kd || 1) : 430 * power * k;
       if (B.match && own && own.team === v.team) continue;
       sysHit(v, zone, 0.45 + Math.random() * 0.35);
       vehSpall(v, K.air ? 0.25 : K.mass > 10000 ? 0.4 : 0.7, K.air ? 45 : K.mass > 10000 ? 70 : 110, by, own, zone);
@@ -6567,7 +6582,7 @@ function vehBlast(pt, power, opts) {
       continue;
     }
     let dmg = d < 0.6 ? 380 * power : 150 * power * Math.max(0, 1 - d / 7);
-    dmg *= K.nearK;
+    if (opts.weap === 'nar') dmg = Math.max(dmg * K.nearK, 260 * Math.max(0, 1 - d / 6)); else dmg *= K.nearK;   // С-8: близкий разрыв тоже калечит машину
     if (opts.weap === 'grenade' || opts.weap === 'fpv') dmg *= K.grenK;
     if (dmg > 40 && d < 2 && ly < 1.1 && !K.air) v.sys.whl = Math.max(0, v.sys.whl - dmg / 900);
     vehDamage(v, dmg, by, own);
@@ -6863,7 +6878,7 @@ function vehEnter(v, seat) {
   if (seat === 'gun') { plGun(v); P.yaw = v.yaw + v.tur.rotation.y; P.pitch = 0; } else { P.yaw = v.yaw; P.pitch = -0.12; }
   v.lastYaw = v.yaw; v.lastP = vehGunPitchBase(v);
   SS.sfx('click', 0.5); SS.sfx('rustle', 0.4, 0.1);
-  if (v.K.air) { v.used = true; feed(seat === 'gun' ? 'Вы стрелок ' + v.K.name + '. «ВИД» — кабина/снаружи' : 'Держите «ВВЕРХ» — взлёт. «НАР» — ракеты, «ВИД» — кабина/снаружи', 'me'); }
+  if (v.K.air) { v.used = true; feed(seat === 'gun' ? 'Вы стрелок ' + v.K.name + '. «ВИД» — кабина/снаружи' : 'Держите «ВВЕРХ» — взлёт. «30 ММ» — выбор оружия, «НАР» — залп, «ВИД» — кабина/снаружи', 'me'); }
   else feed(seat === 'gun' ? 'Вы наводчик ' + v.K.name + ': кнопка прицела — оптика' + (v.K.wpn.length > 1 ? ', кнопка режима — смена оружия' : '') + (v.K.atgm ? ', «ПТУР» — пуск ракеты (ведите марку на цель)' : '') + '. Джойстик — команды водителю' : 'За рулём: справа ГАЗ и ТОРМОЗ, слева ◀ ▶', 'me');
   squadBoard(v);
   vehHudSync(true);
@@ -7015,7 +7030,7 @@ const _vcam0 = HOOK.vehCam;
 HOOK.vehCam = function (cam, dt) {
   if (DRN.on && DRN.on.d && !DRN.on.d.dead) {
     const d = DRN.on.d; cam.position.copy(d.pos); cam.position.y -= 0.12;
-    cam.rotation.set(P.pitch, P.yaw, DRN.on.kind === 'fpv' ? (DRN.on.rl = lerp(DRN.on.rl || 0, clamp(-(DRN.on.turn || 0) * 0.35, -0.3, 0.3), Math.min(1, (dt || 0.016) * 5))) : 0);
+    cam.rotation.set(P.pitch, P.yaw, DRN.on.kind === 'fpv' ? clamp(-(DRN.on.turn || 0) * 0.4, -0.5, 0.5) : 0);
     d.mesh.visible = false; return 'tp';
   }
   return _vcam0 ? _vcam0(cam, dt) : '';
@@ -7027,13 +7042,13 @@ function vehHudSync(on) {
   const h = $('vehHud'), bs = $('bSeat'); if (h) h.hidden = !on; if (bs) bs.hidden = !on;
   { const e = $('bVSmoke'); if (e) e.hidden = !(on && B.veh && B.veh.v.K.smk); } { const e = $('bTroops'); if (e) e.hidden = !on; } { const e = $('bTow'); if (e) e.hidden = !(on && B.veh && B.veh.seat === 'drive' && (B.tow || towCand())); const t = $('towTxt'); if (t) t.textContent = B.tow ? 'СНЯТЬ' : 'ТРОС'; } { const e = $('bAtgm'); if (e) e.hidden = !(on && B.veh && B.veh.seat === 'gun' && B.veh.v.K.atgm); }
   document.body.classList.toggle('inveh', !!on); document.body.classList.toggle('drive', !!(on && B.veh && B.veh.seat === 'drive' && !B.veh.v.K.air));
-  { const a = !!(on && B.veh && B.veh.v.K.air); document.body.classList.toggle('heli', a); document.body.classList.toggle('hpilot', a && B.veh.seat === 'drive'); const u = $('bDrUp'), d = $('bDrDn'); if (u) u.lastElementChild.textContent = 'ВВЕРХ'; if (d) d.lastElementChild.textContent = 'ВНИЗ'; }
+  { const a = !!(on && B.veh && B.veh.v.K.air); document.body.classList.toggle('heli', a); document.body.classList.toggle('hpilot', a && B.veh.seat === 'drive'); hgunSync(); const u = $('bDrUp'), d = $('bDrDn'); if (u) u.lastElementChild.textContent = 'ВВЕРХ'; if (d) d.lastElementChild.textContent = 'ВНИЗ'; }
 }
 function vehHudTick() {
   if (!B.veh) return; const v = B.veh.v, h = $('vehHud'); if (!h) return;
   { const e = $('vSmokeTxt'); if (e) e.textContent = 'ДЫМ ' + (v.smk || 0); const b = $('bVSmoke'); if (b) b.disabled = !(v.smk > 0); }
   { const e = $('troopsTxt'); if (e) e.textContent = v.pass.some((u) => u.alive) ? 'ВЫСАДКА' : 'ПОСАДКА'; }
-  { const e = $('bAtgm'); if (e) { e.hidden = !(B.veh.seat === 'gun' && v.K.atgm); const t = $('atgmTxt'); if (t) t.textContent = 'ПТУР ' + v.atgm; e.disabled = !(v.atgm > 0); } }
+  if (!v.K.air) { const e = $('bAtgm'); if (e) { e.hidden = !(B.veh.seat === 'gun' && v.K.atgm); const t = $('atgmTxt'); if (t) t.textContent = 'ПТУР ' + v.atgm; e.disabled = !(v.atgm > 0); } }
   if (v.K.air) { heliHud(v); return; }
   const k = Math.max(0, v.hp / v.K.hp), S0 = v.sys, gun = B.veh.seat === 'gun';
   const dr = v.crew.drive && v.crew.drive !== PL ? v.crew.drive : null, gn = v.crew.gun && v.crew.gun !== PL ? v.crew.gun : null;
@@ -7158,7 +7173,7 @@ function heliInit(v, G) {
   v.disc = new THREE.Mesh(HDISC, hdM); v.disc.rotation.x = -Math.PI / 2; v.disc.scale.set(8.65, 8.65, 1); v.disc.position.copy(v.rotor.position); v.disc.visible = false;
   v.tdisc = new THREE.Mesh(HDISC, hdM); v.tdisc.rotation.y = Math.PI / 2; v.tdisc.scale.set(1.6, 1.6, 1); v.tdisc.position.copy(v.trotor.position); v.tdisc.visible = false;
   v.hull.add(v.rotor, v.trotor, v.disc, v.tdisc);
-  v.rot = 0; v.rotA = 0; v.vy = 0; v.land = true; v.alt = 0; v.nar = v.K.nar; v.upk = v.K.upk; v.narQ = 0; v.narT = 0; v.upkT = 0; v.pod = 1; v.aim = { pt: new V3(), D: 0, ok: true };
+  v.rot = 0; v.rotA = 0; v.vy = 0; v.land = true; v.alt = 0; v.nar = v.K.nar; v.upk = v.K.upk; v.g30 = v.K.g30; v.hgun = v.hgun || '30'; v.narQ = 0; v.narT = 0; v.upkT = 0; v.pod = 1; v.aim = { pt: new V3(), D: 0, ok: true };
 }
 // опора под машиной: рельеф или поверхность воды
 const heliGnd = (x, z) => Math.max(terrainG(x, z), -1.0);
@@ -7190,6 +7205,9 @@ function heliFly(v, thr, str, dt) {
   const K = v.K, S0 = v.sys, me = B.veh && B.veh.v === v, d0 = v.crew.drive, man = d0 === PL ? PL.alive : !!(d0 && d0.alive), pw = S0.eng <= 0 ? 0 : S0.eng < 0.5 ? 0.6 : 1;
   const vz = me && man ? B.veh.vz || 0 : -0.45;   // без лётчика машина сама медленно снижается и садится
   if (!me || !man) { thr = 0; str = 0; }
+  // ведёте огонь в сторону от носа — машина сама разворачивается туда, куда вы смотрите; джойстик вбок это отменяет
+  v.noseT = Math.max(0, (v.noseT || 0) - dt);
+  if (me && man && !v.land && B.veh.seat === 'drive' && ((SS.held && SS.held()) || v.narQ > 0) && Math.abs(str) < 0.25) { const a = angDiff(P.yaw, v.yaw); if (Math.abs(a) > (v.noseT > 0 ? 0.12 : 0.4)) { v.noseT = 0.3; str = clamp(-a * 1.8, -1, 1); } }
   const want = pw && man && !(v.land && !me) ? 1 : v.land ? 0 : 0.78;
   v.rot += clamp(want - v.rot, -0.14 * dt, 0.3 * dt); v.rpm = v.rot; heliSpin(v, dt);
   const gy = heliGnd(v.pos.x, v.pos.z);
@@ -7257,52 +7275,81 @@ function heliFly(v, thr, str, dt) {
 // пополнение и ремонт — на своей площадке
 function heliBase(v, dt) {
   if (Math.hypot(v.pos.x - v.home.pos.x, v.pos.z - v.home.pos.z) > 45) return;
-  const K = v.K, full = () => v.nar >= K.nar && v.upk >= K.upk && v.hp >= K.hp && v.am.kordv >= AMMO0.kordv, was = full(); if (was) return;
-  v.rfA = (v.rfA || 0) + dt; if (v.rfA > 0.35) { v.rfA = 0; v.nar = Math.min(K.nar, v.nar + 1); v.upk = Math.min(K.upk, v.upk + 12); v.am.kordv = Math.min(AMMO0.kordv, v.am.kordv + 25); }
+  const K = v.K, full = () => v.nar >= K.nar && v.upk >= K.upk && v.g30 >= K.g30 && v.hp >= K.hp && v.am.kordv >= AMMO0.kordv, was = full(); if (was) return;
+  v.rfA = (v.rfA || 0) + dt; if (v.rfA > 0.35) { v.rfA = 0; v.nar = Math.min(K.nar, v.nar + 2); v.g30 = Math.min(K.g30, v.g30 + 8); v.upk = Math.min(K.upk, v.upk + 12); v.am.kordv = Math.min(AMMO0.kordv, v.am.kordv + 25); }
   v.hp = Math.min(K.hp, v.hp + K.hp * 0.035 * dt); for (const s in v.sys) v.sys[s] = Math.min(1, v.sys[s] + 0.06 * dt); v.fire = 0;
   if (B.veh && B.veh.v === v) { if (!v.rfMsg) { v.rfMsg = true; feed('Площадка: ремонт и пополнение боекомплекта…', 'me'); } if (full()) { v.rfMsg = false; feed('Вертолёт готов: ракеты и снаряды полные', 'me'); } }
 }
 /* --- вооружение лётчика: УПК-23 (кнопка огня) и НАР С-8 --- */
 let UPKR = null;
 const upkRf = () => UPKR || (UPKR = Object.assign({}, W_('2a42'), { id: 'upk23', name: 'УПК-23', full: 'Пушечные контейнеры УПК-23-250', mv: 715, bc: 0.32, g: 184 }));
+let G30R = null;
+const g30Rf = () => G30R || (G30R = Object.assign({}, W_('2a42'), { id: 'gsh30', name: 'ГШ-30К', full: 'Двуствольная пушка ГШ-30К', mv: 940, bc: 0.45, g: 390 }));
+// выбор оружия лётчика: «ОГОНЬ» стреляет тем, что выбрано
+const HGUN = { 30: ['30 ММ', 'ГШ-30 — 30 мм фугасные: техника и группы пехоты'], 23: ['23 ММ', 'УПК-23 — частый огонь по пехоте'], nar: ['НАР', 'НАР С-8 — держите «ОГОНЬ», ракеты идут в центр прицела'] };
+const hLeft = (v, w) => (w === 'nar' ? v.nar : w === '23' ? v.upk : v.g30);
+function hgunSync() { const v = B.veh && B.veh.v, t = $('hgunTxt'); if (t && v && v.K.air) t.textContent = HGUN[v.hgun][0]; }
+HOOK.heliGunBtn = function () {
+  if (!B.active || !B.veh || !B.veh.v.K.air || B.veh.seat !== 'drive') return false; const v = B.veh.v, L = ['30', '23', 'nar'];
+  for (let i = 1; i <= 3; i++) { const w = L[(L.indexOf(v.hgun) + i) % 3]; if (hLeft(v, w) > 0 || i === 3) { v.hgun = w; break; } }
+  v.narQ = 0; hgunSync(); SS.sfx('click', 0.7); if (HOOK.toast) HOOK.toast(HGUN[v.hgun][1]); return true;
+};
 // точка прицеливания — куда смотрит центр экрана; оружие доворачивает в пределах ±30° от носа
 function heliAim(v) {
   const A = v.aim, d = new V3(0, 0, -1).applyQuaternion(camera.quaternion), o = camera.position; let D = 0;
   const skip = PIT.v === v ? 8 : v.K.camD + 4; for (D = skip; D < 1500; D += D < 300 ? 5 : 12) { const x = o.x + d.x * D, y = o.y + d.y * D, z = o.z + d.z * D; if (y <= terrainH(x, z)) break; }
   if (D < 1500) { let a = D - (D <= 300 ? 5 : 12), b = D; for (let i = 0; i < 6; i++) { const m = (a + b) / 2; if (o.y + d.y * m <= terrainH(o.x + d.x * m, o.z + d.z * m)) b = m; else a = m; } D = b; }
   // стена, боец или машина на линии прицела ближе земли
-  _vs0.copy(o).addScaledVector(d, skip); _vs1.copy(o).addScaledVector(d, D); const st = staticHit(_vs0, _vs1); if (st != null) D = skip + (D - skip) * st;
+  _vs0.copy(o).addScaledVector(d, skip); _vs1.copy(o).addScaledVector(d, D); const st = staticHit(_vs0, _vs1); if (st != null) { D = skip + (D - skip) * st; _vs1.copy(o).addScaledVector(d, D); }
+  A.veh = null; const vh = vehSeg(_vs0, _vs1, v); if (vh) { D = skip + (D - skip) * vh.t; A.veh = vh.v; }
+  // дальномер: боец у самого перекрестия — дальность до него, а не до земли за ним
+  else for (const u of units) { if (!u.alive || u.down || u.veh || u.team === PL.team) continue; const ux = u.pos.x - o.x, uy = u.pos.y + 0.9 - o.y, uz = u.pos.z - o.z, L = ux * d.x + uy * d.y + uz * d.z; if (L < skip || L > D + 2) continue; const q = ux * ux + uy * uy + uz * uz - L * L; if (q < 1.2 + L * L * 0.00001) D = Math.min(D, L); }
   A.pt.copy(o).addScaledVector(d, D); const to = _v3.copy(A.pt).sub(v.pos); A.D = to.length();
   const ya = Math.abs(angDiff(faceYaw(to.x, to.z), v.yaw)), pt = Math.atan2(to.y, Math.hypot(to.x, to.z)); A.ok = ya < 0.55 && pt > -1.0 && pt < 0.5;
   return A;
 }
+const NAR_MAX = 1100;
 const heliPt = (v, x, y, z) => { v.g.updateMatrixWorld(true); return v.g.localToWorld(new V3(x, y, z)); };
 function heliSalvo(v) {
   if (B.veh.seat !== 'drive') { feed('Ракеты пускает лётчик', 'bad'); return; }
   if (v.land) { feed('Пуск ракет — только в воздухе', 'bad'); return; }
   if (v.nar <= 0) { feed('НАР: пусто — сядьте на свою площадку для пополнения', 'bad'); return; }
-  v.narQ = Math.min(v.nar, v.narQ + 4, 8);
+  v.narQ = Math.min(v.nar, v.narQ + 6, 12);
 }
 function heliGuns(v, dt) {
   if (!B.veh || B.veh.v !== v || B.veh.seat !== 'drive' || !PL.alive) { v.narQ = 0; return; }
-  const live = !B.match || B.match.phase === 'live', gun = live && SS.held && SS.held();
+  const live = !B.match || B.match.phase === 'live', held = live && SS.held && SS.held(), nar = held && v.hgun === 'nar' && !v.land, gun = held && v.hgun !== 'nar', wn = v.narQ > 0 || nar;
   v.upkT -= dt; v.narT -= dt;
-  if (!gun && !(v.narQ > 0)) return;
-  if (v.upkT > 0 && !(v.narQ > 0 && v.narT <= 0)) return;
+  if (held && v.hgun === 'nar' && v.land && B.t > (v.okT || 0)) { v.okT = B.t + 2.5; feed('Пуск ракет — только в воздухе', 'bad'); }
+  if (!gun && !wn) return;
+  if (!(gun && v.upkT <= 0) && !(wn && v.narT <= 0)) return;
   const A = heliAim(v);
-  if (!A.ok) { if (B.t > (v.okT || 0)) { v.okT = B.t + 2.5; if (HOOK.toast) HOOK.toast('Доверните нос на цель'); } v.narQ = 0; return; }
-  if (v.narQ > 0 && v.narT <= 0) {
-    v.narT = 0.13; v.narQ--; v.nar--; v.pod = -v.pod;
-    const o = heliPt(v, v.pod * 2.05, 1.32, -1.3), d = A.pt.clone().sub(o), h = Math.hypot(d.x, d.z); d.normalize();
-    d.applyAxisAngle(_v3.set(-d.z, 0, d.x).normalize(), HOOK.rocketElev(Math.min(h, 900)) || 0); d.x += gauss() * 0.007; d.y += gauss() * 0.005; d.z += gauss() * 0.007;
-    launchRocket(o, d, PL.team, true, null); rockets[rockets.length - 1].selfV = v; if (v.nar <= 0) feed('НАР израсходованы — пополнение на площадке', 'bad'); vehHudTick();
+  if (!A.ok) { if (B.t > (v.okT || 0)) { v.okT = B.t + 2.5; if (HOOK.toast) HOOK.toast(v.land ? 'Цель вне сектора обстрела' : 'Нос доворачивается на прицел…'); } return; }
+  if (wn && v.narT <= 0) {
+    if (v.nar <= 0) { v.narT = 1.5; v.narQ = 0; SS.sfx('click', 0.5); feed('НАР пусты — пополнение на площадке', 'bad'); return; }
+    v.narT = 0.1; if (v.narQ > 0) v.narQ--; v.nar--; v.pod = -v.pod;
+    const o = heliPt(v, v.pod * 2.05, 1.32, -1.3); launchRocket(o, narDir(v, o, A.pt), PL.team, true, null); Object.assign(rockets[rockets.length - 1], { selfV: v, lite: true }); if (v.nar <= 0) feed('НАР израсходованы — пополнение на площадке', 'bad'); 
   }
   if (gun && v.upkT <= 0) {
-    if (v.upk <= 0) { v.upkT = 1.5; SS.sfx('click', 0.5); feed('Пушки пусты — пополнение на площадке', 'bad'); return; }
-    v.upkT = 60 / 480; v.upk--; v.gs = -(v.gs || 1); const rf = upkRf(), o = heliPt(v, v.gs * 2.95, 1.08, -1.7), dir = shootDir(o, A.pt, rf, A.D, 0, 3.2);
-    SS.spawnBullet({ team: PL.team, player: true, rf, origin: o, dir, mv: rf.mv, tracer: S.tracers && v.upk % 2 ? 0xff5a26 : 0, dt: 0.003 });
-    flashFX(o, true); SS.sndShotFar(6, true, false); SHAKE.a += 0.0025; PL.firedT = B.t; STATS.shots++;
+    const g30 = v.hgun === '30', left = hLeft(v, v.hgun);
+    if (left <= 0) { v.upkT = 1.5; SS.sfx('click', 0.5); feed((g30 ? 'ГШ-30' : 'УПК-23') + ': пусто — смените оружие или сядьте на площадку', 'bad'); return; }
+    v.upkT = 60 / (g30 ? 330 : 480); if (g30) v.g30--; else v.upk--; v.gs = -(v.gs || 1);
+    const rf = g30 ? g30Rf() : upkRf(), o = g30 ? heliPt(v, 1.02, 1.05, -4.6) : heliPt(v, v.gs * 2.95, 1.08, -1.7), dir = shootDir(o, A.pt, rf, A.D, 0, g30 ? 2.2 : 3.2);
+    SS.spawnBullet({ team: PL.team, player: true, rf, origin: o, dir, mv: rf.mv, tracer: S.tracers && (g30 || v.upk % 2) ? 0xff5a26 : 0, dt: 0.004 });
+    flashFX(o, true); SS.sndShotFar(6, true, false); SHAKE.a += g30 ? 0.004 : 0.0025; PL.firedT = B.t; STATS.shots++;
   }
+}
+// Направление пуска НАР: ракета летит по дуге, поэтому подбираем угол по настоящей траектории — два прогона полёта и поправка на промах
+const _nr = { p: new V3(), v: new V3(), t: 0 };
+function narDir(v, o, pt) {
+  const aim = pt.clone(), dir = new V3(), dx = pt.x - o.x, dz = pt.z - o.z, Dh = Math.hypot(dx, dz) || 1;
+  for (let k = 0; k < 3; k++) {
+    dir.subVectors(aim, o).normalize(); _nr.p.copy(o); _nr.v.copy(dir).multiplyScalar(117); _nr.t = 0; let y0 = o.y;
+    for (let i = 0; i < 560; i++) { y0 = _nr.p.y; rocketStep(_nr, 0.008); if ((_nr.p.x - o.x) * dx + (_nr.p.z - o.z) * dz >= Dh * Dh) break; }
+    const px = -dz / Dh, pz = dx / Dh, side = (_nr.p.x - o.x) * px + (_nr.p.z - o.z) * pz;   // снос ветром
+    aim.y += clamp(pt.y - _nr.p.y, -60, 60); aim.x -= px * side; aim.z -= pz * side;
+  }
+  dir.subVectors(aim, o).normalize(); dir.x += gauss() * 0.0035; dir.y += gauss() * 0.0014; dir.z += gauss() * 0.0035; return dir.normalize();
 }
 // покинуть машину: на земле — обычный выход, в воздухе — прыжок с парашютом вторым нажатием
 function heliExitReq() {
@@ -7315,7 +7362,7 @@ function heliExitReq() {
   feed('Прыжок! Вертолёт сядет сам', 'me'); return true;
 }
 function heliCam(v, cam, dt) {
-  const K = v.K, dy = angDiff(v.yaw, v.lastYaw); v.lastYaw = v.yaw; P.yaw += dy;
+  const K = v.K, dy = v.noseT > 0 ? 0 : angDiff(v.yaw, v.lastYaw); v.lastYaw = v.yaw; P.yaw += dy;
   const own = B.veh.camY == null ? P.yaw : B.veh.camY + dy; if (Math.abs(angDiff(P.yaw, own)) > 1e-4) B.veh.lookT = B.t;
   if (B.t - (B.veh.lookT || 0) > 2.2 && Math.abs(v.sp) > 6 && !(SS.held && SS.held())) P.yaw += angDiff(v.yaw, P.yaw) * Math.min(1, dt * 1.2);
   B.veh.camY = P.yaw; P.pitch = clamp(P.pitch, -1.15, 0.4);
@@ -7345,7 +7392,7 @@ function pitShow(v) {
 function pitCam(v, cam, dt) {
   const u = pitShow(v), pilot = B.veh.seat === 'drive', A = PIT.acc;
   if (pilot) {
-    const dy = angDiff(v.yaw, v.lastYaw); v.lastYaw = v.yaw; P.yaw += dy;
+    const dy = v.noseT > 0 ? 0 : angDiff(v.yaw, v.lastYaw); v.lastYaw = v.yaw; P.yaw += dy;
     const own = B.veh.camY == null ? P.yaw : B.veh.camY + dy; if (Math.abs(angDiff(P.yaw, own)) > 1e-4) B.veh.lookT = B.t;
     if (B.t - (B.veh.lookT || 0) > 1.8 && Math.abs(v.sp) > 6 && !(SS.held && SS.held())) P.yaw += angDiff(v.yaw, P.yaw) * Math.min(1, dt * 1.6);
     P.pitch = clamp(P.pitch, -1.1, 0.75);
@@ -7362,7 +7409,7 @@ function pitCam(v, cam, dt) {
     PIT.e.set(v.pitch * 0.45, v.yaw, v.roll * 0.5); cam.quaternion.setFromEuler(PIT.e); PIT.e.set(P.pitch, rel, 0); cam.quaternion.multiply(PIT.q.setFromEuler(PIT.e));
   }
   const W = SS.WEATHER[S.weather], d = pilot ? v.crew.gun : v.crew.drive;
-  SS.COCKPIT.tick(u, { sp: v.sp, vy: v.vy || 0, alt: v.alt, rot: v.rot, yaw: v.yaw, pitch: v.pitch, roll: v.roll, eng: v.sys.eng, whl: v.sys.whl, hp: Math.max(0, v.hp / v.K.hp), thr: B.veh.thr || 0, str: B.veh.str || 0, vz: B.veh.vz || 0, nar: v.nar, upk: v.upk, am: pilot ? 0 : SS.curTur().ammo, fire: !!v.fire, land: v.land, mate: !!(d && d.alive), gy: rel, gp: P.pitch, night: !!(W && W.night), mm: MM }, dt);
+  SS.COCKPIT.tick(u, { sp: v.sp, vy: v.vy || 0, alt: v.alt, rot: v.rot, yaw: v.yaw, pitch: v.pitch, roll: v.roll, eng: v.sys.eng, whl: v.sys.whl, hp: Math.max(0, v.hp / v.K.hp), thr: B.veh.thr || 0, str: B.veh.str || 0, vz: B.veh.vz || 0, nar: v.nar, upk: v.upk, g30: v.g30, am: pilot ? 0 : SS.curTur().ammo, fire: !!v.fire, land: v.land, mate: !!(d && d.alive), gy: rel, gp: P.pitch, night: !!(W && W.night), mm: MM }, dt);
   return pilot ? 'tp' : 'fp';
 }
 HOOK.viewBtn = function () {
@@ -7388,13 +7435,14 @@ function heliFall(v, dt) {
   if (v.pos.y <= g) { v.pos.y = g - 0.3; v.land = true; const c = v.pos.clone(); c.y += 0.6; explode(c, 2.4, { by: '', owner: null, ground: true }); if (fires.length < 14) fires.push({ pos: c, t: 45, acc: 0 }); }
   heliPose(v);
 }
+const txt = (e, t) => { if (e && e.textContent !== t) e.textContent = t; };   // не трогаем страницу, если надпись прежняя
 function heliHud(v) {
   const gun = B.veh.seat === 'gun', S0 = v.sys, k = Math.max(0, v.hp / v.K.hp), gn = v.crew.gun && v.crew.gun !== PL, dr = v.crew.drive && v.crew.drive !== PL, bad = [];
-  { const e = $('bAtgm'); if (e) { e.hidden = gun; const t = $('atgmTxt'); if (t) t.textContent = 'НАР ' + v.nar; e.disabled = !(v.nar > 0); } }
-  $('vehName').textContent = v.K.short + ' · ' + (gun ? 'СТРЕЛОК · ' + (dr ? 'лётчик есть' : 'автопилот садится') : 'ЛЁТЧИК · ' + (gn ? 'стрелок есть' : 'без стрелка')) + (v.pass.length ? ' · десант ' + v.pass.length + '/' + v.K.cap : '');
+  { const e = $('bAtgm'); if (e) { e.hidden = gun; const t = $('atgmTxt'); txt(t, 'НАР ' + v.nar); e.disabled = !(v.nar > 0); } }
+  txt($('vehName'), v.K.short + ' · ' + (gun ? 'СТРЕЛОК · ' + (dr ? 'лётчик есть' : 'автопилот садится') : 'ЛЁТЧИК · ' + (gn ? 'стрелок есть' : 'без стрелка')) + (v.pass.length ? ' · десант ' + v.pass.length + '/' + v.K.cap : ''));
   if (S0.eng <= 0) bad.push('ОТКАЗ ДВИГАТЕЛЕЙ — САДИТЕСЬ'); else if (S0.eng < 0.5) bad.push('двигатель повреждён');
   if (S0.whl < 0.35) bad.push('РУЛЕВОЙ ВИНТ'); if (v.fire) bad.push('ПОЖАР');
-  $('vehInfo').textContent = (v.land ? (v.rot < HELI_UP ? 'винт ' + Math.round(v.rot * 100) + '%' : 'готов к взлёту') : Math.round(Math.abs(v.sp) * 3.6) + ' км/ч · высота ' + Math.round(v.alt) + ' м') + (gun ? '' : ' · 23 мм ' + v.upk) + (bad.length ? ' · ' + bad.join(' · ') : k < 0.5 ? ' · повреждён' : '');
+  txt($('vehInfo'), (v.land ? (v.rot < HELI_UP ? 'винт ' + Math.round(v.rot * 100) + '%' : 'готов к взлёту') : Math.round(Math.abs(v.sp) * 3.6) + ' км/ч · высота ' + Math.round(v.alt) + ' м') + (gun ? '' : ' · 30 мм ' + v.g30 + ' · 23 мм ' + v.upk) + (bad.length ? ' · ' + bad.join(' · ') : k < 0.5 ? ' · повреждён' : ''));
   const f = $('vehHp'); f.style.transform = 'scaleX(' + k.toFixed(3) + ')'; f.style.background = k < 0.25 ? '#ff7a5c' : k < 0.5 ? '#f2c94c' : '#9fdc7a';
 }
 // прицел лётчика и указатель на свой вертолёт, пока им не воспользовались
@@ -7406,9 +7454,12 @@ function heliOverlay(o, W, H, D) {
     o.fillStyle = c; o.beginPath(); o.arc(x, y, 1.6 * D, 0, TAU); o.fill(); o.font = '600 ' + 10 * D + 'px sans-serif'; o.textAlign = 'left'; o.shadowColor = '#000'; o.shadowBlur = 3 * D;
     o.fillText(v.aim.D < 1480 ? Math.round(v.aim.D) + ' м' : '—', x + r * 1.8, y + 4 * D);
     o.textAlign = 'right'; o.fillText(v.land ? 'НА ЗЕМЛЕ' : 'H ' + Math.round(v.alt), x - r * 1.8, y + 4 * D);
-    if (PIT.v === v) { if (!v.land) o.fillText(Math.round(Math.abs(v.sp) * 3.6) + ' км/ч', x - r * 1.8, y + 17 * D); o.textAlign = 'left'; o.fillText('23 мм ' + v.upk, x + r * 1.8, y + 17 * D); }
-    o.restore(); return;
+    if (!v.land) o.fillText(Math.round(Math.abs(v.sp) * 3.6) + ' км/ч', x - r * 1.8, y + 17 * D);
+    o.textAlign = 'left'; { const n = hLeft(v, v.hgun); if (!(n > 0)) o.fillStyle = '#ff6b52'; o.fillText(HGUN[v.hgun][0] + ' ' + n, x + r * 1.8, y + 17 * D); }
+    if (v.hgun === 'nar' || v.narQ > 0) { o.strokeStyle = c; o.setLineDash([5 * D, 4 * D]); o.lineWidth = 1.2 * D; o.beginPath(); o.arc(x, y, r * 1.45, 0, TAU); o.stroke(); o.setLineDash([]); if (v.aim.D > NAR_MAX) { o.fillStyle = '#ffbe5a'; o.textAlign = 'center'; o.fillText('ДАЛЕКО ДЛЯ НАР', x, y + r * 1.45 + 14 * D); } }
+    o.restore(); techMarks(o, W, H, D, camera.position, 1000, v); return;
   }
+  if (B.veh && B.veh.v.K.air && PL.alive && AIM.mode === 'hip') techMarks(o, W, H, D, camera.position, 1000, B.veh.v);
   if (B.veh || !PL.alive) return;
   const v = VEH.find((q) => q.K.air && q.alive && q.team === PL.team && !q.used); if (!v || B.t > 90) return;
   const L = Math.hypot(v.pos.x - P.x, v.pos.z - P.z), p = toScreen(_v.set(v.pos.x, v.pos.y + 5.2, v.pos.z), W, H); if (!p || p[0] < 0 || p[0] > W || p[1] < 0 || p[1] > H || AIM.mode !== 'hip') return;
@@ -8793,7 +8844,7 @@ $('endWatch').addEventListener('click', () => {
 
 HOOK.startBattle = startBattle;
 HOOK.stopBattle = stopBattle;
-HOOK._dbg = { endBattle, opR, OPX, bushG: () => bushGeo, opHear, pitBad, FOREST, artFire, OPS, SOLID, opAct, opAlarm, opTick, opDrive, vehDamage, crates, know, share, setupHeavy, DRN, droneAdd, aiDroneLaunch, aiFpvLaunch, fpvHit, fpvBoom, vehMakeT: vehMake, vehPose: heliPose, vehRemove, aimRange, staticHit, rockets, launchGL, smokes, pickTarget, threat, staffHit, STAFF, campVehDest, teamMed, teamC, PT, VEH, VK, rockets, launchAtgm, MINES, mineAdd, sapperTick, minesTick, vehFaceFrom, vehBlocked, vehEnter, vehExit, vehSeat, vehSpawn, vehDrive, vehBlast, vehBullet, vehBoardReq, squads, motorTick, bagMesh, BUILT, advSpawnOpts, smokeAt: (x, z) => makeSmoke(new V3(x, terrainH(x, z), z), rnd(12, 15), 80), SOLID, ELEV, hurtPlayer, downHuman, retreatTo, orderTo, POI, CCP, elevY, takeOver, killDowned, playerDie, drops, crates, units, B, PL, explode, squads, covers, partDamage, hurtHuman, TK, smokes, nests, mortars, squadCmd, grenades, raiseAlarm, smokeBetween, visibleNow, los };
+HOOK._dbg = { endBattle, opR, OPX, bushG: () => bushGeo, opHear, pitBad, FOREST, artFire, OPS, SOLID, opAct, opAlarm, opTick, opDrive, vehDamage, crates, know, share, setupHeavy, DRN, droneAdd, aiDroneLaunch, aiFpvLaunch, fpvHit, fpvBoom, narDir, heliAim, techMarks, vehMakeT: vehMake, vehPose: heliPose, vehRemove, aimRange, staticHit, rockets, launchGL, smokes, pickTarget, threat, staffHit, STAFF, campVehDest, teamMed, teamC, PT, VEH, VK, rockets, launchAtgm, MINES, mineAdd, sapperTick, minesTick, vehFaceFrom, vehBlocked, vehEnter, vehExit, vehSeat, vehSpawn, vehDrive, vehBlast, vehBullet, vehBoardReq, squads, motorTick, bagMesh, BUILT, advSpawnOpts, smokeAt: (x, z) => makeSmoke(new V3(x, terrainH(x, z), z), rnd(12, 15), 80), SOLID, ELEV, hurtPlayer, downHuman, retreatTo, orderTo, POI, CCP, elevY, takeOver, killDowned, playerDie, drops, crates, units, B, PL, explode, squads, covers, partDamage, hurtHuman, TK, smokes, nests, mortars, squadCmd, grenades, raiseAlarm, smokeBetween, visibleNow, los };
 HOOK.nextWeapon = function () {
   if (!B.active) { SS.selectRifle(S.rifle + 1); return; }
   if (B.mounted || B.mortarMode) return;
